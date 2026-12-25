@@ -1,0 +1,602 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  db,
+  deleteHolidayLocal,
+  ensureSeeded,
+  saveAuditStatusLocal,
+  saveCorrectionNoteLocal,
+  saveHolidayLocal,
+  saveMessageLocal,
+  saveMonthlySheetLocal,
+  saveProfileLocal,
+  saveSettingsLocal,
+  saveUserLocal,
+} from './db/localDb';
+import {
+  autoFillWeeksFromSchedule,
+  createEmptyMonthlySheet,
+  formatSheetId,
+} from './shared/calculator';
+import { DEFAULT_MONTH, DEFAULT_YEAR, SEED_SETTINGS } from './shared/demo-seed';
+import {
+  ARABIC_MONTHS,
+  type AppScreen,
+  type AuditStatus,
+  type CorrectionNote,
+  type HolidayRecord,
+  type MonthlySheet,
+  type ProfessorProfile,
+  type SystemSettings,
+  type UserRecord,
+  type UserRole,
+} from './shared/types';
+import {
+  getCachedSession,
+  getGoogleDriveAccessToken,
+  signOutUser,
+} from './services/firebase';
+import {
+  connectRealtimeWebSocket,
+  isCloudApiConfigured,
+  runHybridSync,
+} from './services/syncService';
+import {
+  exportDepartmentConsolidatedExcel,
+  exportProfessorMonthlyExcel,
+  importProfessorMonthlyExcelBuffer,
+  type DepartmentExportRow,
+} from './services/excelExporter';
+import {
+  backupExcelToGoogleDrive,
+  restoreDriveBackupById,
+} from './services/googleDriveService';
+import { exportOrPrintPdf } from './services/pdfExporter';
+import { createId } from './utils/format';
+import { LoginScreen } from './components/LoginScreen';
+import { Layout } from './components/Layout';
+import { ProfessorDashboard } from './components/ProfessorDashboard';
+import { MonthlySheetView } from './components/MonthlySheetView';
+import { ScheduleHolidaysView } from './components/ScheduleHolidaysView';
+import { NotificationsChatView } from './components/NotificationsChatView';
+import { AccountantPortal } from './components/AccountantPortal';
+import { AdminPortal } from './components/AdminPortal';
+import { DataManagementView } from './components/DataManagementView';
+
+function defaultScreenForRole(role: UserRole): AppScreen {
+  if (role === 'ACCOUNTANT') return 'accountant';
+  if (role === 'ADMIN') return 'admin';
+  return 'dashboard';
+}
+
+export function App() {
+  const [ready, setReady] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [activeScreen, setActiveScreen] = useState<AppScreen>('dashboard');
+  const [selectedMonth, setSelectedMonth] = useState(DEFAULT_MONTH);
+  const [highlightWeek, setHighlightWeek] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [browserOnline, setBrowserOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+  const [lastMessage, setLastMessage] = useState<string | null>(null);
+
+  // Initialize Dexie seed + restore cached offline session if present
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      await ensureSeeded();
+      const cached = await getCachedSession();
+      if (active && cached) {
+        const user = await db.users.get(cached.userId);
+        if (user && user.active) {
+          setCurrentUserId(user.id);
+          setActiveScreen(defaultScreenForRole(user.role));
+        }
+      }
+      if (active) setReady(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Track browser online / offline events
+  useEffect(() => {
+    const onOnline = () => setBrowserOnline(true);
+    const onOffline = () => setBrowserOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Live reactive queries from Dexie
+  const users = useLiveQuery(() => db.users.toArray(), []) ?? [];
+  const profiles = useLiveQuery(() => db.profiles.toArray(), []) ?? [];
+  const monthlySheets = useLiveQuery(() => db.monthlySheets.toArray(), []) ?? [];
+  const holidays = useLiveQuery(() => db.holidays.toArray(), []) ?? [];
+  const settingsArr = useLiveQuery(() => db.settings.toArray(), []) ?? [];
+  const correctionNotes = useLiveQuery(() => db.correctionNotes.toArray(), []) ?? [];
+  const messages = useLiveQuery(() => db.messages.toArray(), []) ?? [];
+  const auditStatuses = useLiveQuery(() => db.auditStatuses.toArray(), []) ?? [];
+
+  const settings: SystemSettings = settingsArr[0] ?? SEED_SETTINGS;
+  const currentUser = users.find((u) => u.id === currentUserId) ?? null;
+
+  const showToast = useCallback((msg: string) => {
+    setLastMessage(msg);
+    setTimeout(() => {
+      setLastMessage((cur) => (cur === msg ? null : cur));
+    }, 5500);
+  }, []);
+
+  const handleSyncNow = useCallback(async () => {
+    if (!currentUser) return;
+    try {
+      const res = await runHybridSync(currentUser, {
+        navigatorOnline: browserOnline,
+      });
+      if (res.deliveredNotesCount > 0 || res.pulledCount > 0) {
+        showToast(res.message);
+      }
+    } catch {
+      // Silent background sync error
+    }
+  }, [browserOnline, currentUser, showToast]);
+
+  // Connect Cloudflare Durable Objects WebSocket when configured + online
+  useEffect(() => {
+    if (!currentUser || !browserOnline || !isCloudApiConfigured()) return;
+    const disconnect = connectRealtimeWebSocket(currentUser, () => {
+      void handleSyncNow();
+    });
+    return disconnect;
+  }, [currentUser, browserOnline, handleSyncNow]);
+
+  // Auto-deliver pending correction notes when professor comes back online
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'PROFESSOR' || !browserOnline) return;
+    const hasUndelivered = correctionNotes.some(
+      (n) => n.professorId === currentUser.id && !n.deliveredAt,
+    );
+    if (hasUndelivered) {
+      void handleSyncNow();
+    }
+  }, [currentUser, browserOnline, correctionNotes, handleSyncNow]);
+
+  if (!ready) {
+    return (
+      <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
+        <div className="text-center space-y-2">
+          <div className="w-10 h-10 rounded-full border-4 border-navy/20 border-t-navy animate-spin mx-auto" />
+          <p className="font-cairo font-bold text-sm text-navy">
+            جارٍ تهيئة قاعدة البيانات المحلية...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Screen 1: Direct Google Sign-In (NO Skip button)
+  if (!currentUser) {
+    return (
+      <LoginScreen
+        onAuthenticated={(user) => {
+          setCurrentUserId(user.id);
+          setActiveScreen(defaultScreenForRole(user.role));
+        }}
+      />
+    );
+  }
+
+  const professors = users
+    .filter((u) => u.role === 'PROFESSOR')
+    .sort((a, b) => {
+      if (a.id === 'prof-khamael') return -1;
+      if (b.id === 'prof-khamael') return 1;
+      return a.fullName.localeCompare(b.fullName, 'ar');
+    });
+  const activeProfessor: UserRecord =
+    currentUser.role === 'PROFESSOR'
+      ? currentUser
+      : professors[0] ?? currentUser;
+
+  const activeProfile: ProfessorProfile = profiles.find(
+    (p) => p.userId === activeProfessor.id,
+  ) ?? {
+    userId: activeProfessor.id,
+    departmentHeadName: activeProfessor.fullName,
+    autoDeductHolidays: true,
+    schedule: [],
+    supervisionStudents: [],
+    updatedAt: new Date().toISOString(),
+  };
+
+  const activeSheetId = formatSheetId(activeProfessor.id, DEFAULT_YEAR, selectedMonth);
+  const activeSheet: MonthlySheet =
+    monthlySheets.find((s) => s.id === activeSheetId) ??
+    createEmptyMonthlySheet(activeProfessor.id, DEFAULT_YEAR, selectedMonth);
+
+  const activeAudit = auditStatuses.find((a) => a.id === activeSheetId);
+
+  const profNotes = correctionNotes
+    .filter((n) => n.professorId === activeProfessor.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const openProfNotes = profNotes.filter((n) => n.status === 'OPEN');
+
+  const profMessages = messages
+    .filter((m) => m.professorId === activeProfessor.id)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  const handleSignOut = async () => {
+    await signOutUser();
+    setCurrentUserId(null);
+    setHighlightWeek(null);
+  };
+
+  const handleJumpToCorrection = (month: number, weekIndex: number) => {
+    setSelectedMonth(month);
+    setHighlightWeek(weekIndex);
+    setActiveScreen('sheet');
+  };
+
+  const handleAutoFillMonth = async (month: number) => {
+    const id = formatSheetId(activeProfessor.id, DEFAULT_YEAR, month);
+    const existing =
+      monthlySheets.find((s) => s.id === id) ??
+      createEmptyMonthlySheet(activeProfessor.id, DEFAULT_YEAR, month);
+    const filled = autoFillWeeksFromSchedule(
+      existing,
+      activeProfile.schedule,
+      holidays,
+      activeProfile.autoDeductHolidays,
+    );
+    await saveMonthlySheetLocal(filled);
+    setSelectedMonth(month);
+    setActiveScreen('sheet');
+    showToast(
+      `تمت تعبئة أسابيع شهر ${ARABIC_MONTHS[month]} تلقائياً من جدول الدروس الأسبوعي مع استبعاد العطل.`,
+    );
+  };
+
+  const handleImportExcelFile = async (
+    file: File,
+    targetMonth = selectedMonth,
+    targetProfessorId = activeProfessor.id,
+  ) => {
+    try {
+      const buffer = await file.arrayBuffer();
+      const targetId = formatSheetId(targetProfessorId, DEFAULT_YEAR, targetMonth);
+      const base =
+        monthlySheets.find((s) => s.id === targetId) ??
+        createEmptyMonthlySheet(targetProfessorId, DEFAULT_YEAR, targetMonth);
+      const imported = await importProfessorMonthlyExcelBuffer(buffer, base);
+      await saveMonthlySheetLocal(imported);
+      showToast(`تم استيراد بيانات شهر ${ARABIC_MONTHS[targetMonth]} من ملف الإكسل بنجاح.`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر قراءة ملف الإكسل (.xlsx).',
+      );
+    }
+  };
+
+  const handleBackupToDrive = async (
+    targetMonth = selectedMonth,
+    targetProfessorId = activeProfessor.id,
+  ) => {
+    try {
+      const prof = users.find((u) => u.id === targetProfessorId) ?? activeProfessor;
+      const pr = profiles.find((p) => p.userId === prof.id) ?? activeProfile;
+      const targetId = formatSheetId(prof.id, DEFAULT_YEAR, targetMonth);
+      const sheet =
+        monthlySheets.find((s) => s.id === targetId) ??
+        createEmptyMonthlySheet(prof.id, DEFAULT_YEAR, targetMonth);
+      const driveToken = getGoogleDriveAccessToken();
+      const res = await backupExcelToGoogleDrive(
+        prof,
+        pr,
+        sheet,
+        holidays,
+        settings,
+        driveToken,
+      );
+      showToast(
+        res.mode === 'cloud-drive'
+          ? `تم رفع النسخة الاحتياطية (${res.entry.filename}) إلى حسابك في Google Drive بنجاح.`
+          : `تم حفظ النسخة (${res.entry.filename}) في أرشيف المتصفح المحلي. للرفع المباشر إلى Google Drive اربط مفاتيح Firebase OAuth أولاً.`,
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر حفظ النسخة الاحتياطية إلى Drive.',
+      );
+    }
+  };
+
+  const handleRestoreFromDrive = async (
+    targetMonth = selectedMonth,
+    targetProfessorId = activeProfessor.id,
+    entryId?: string,
+  ) => {
+    try {
+      const targetId = formatSheetId(targetProfessorId, DEFAULT_YEAR, targetMonth);
+      const base =
+        monthlySheets.find((s) => s.id === targetId) ??
+        createEmptyMonthlySheet(targetProfessorId, DEFAULT_YEAR, targetMonth);
+      const driveToken = getGoogleDriveAccessToken();
+      const res = await restoreDriveBackupById(entryId ?? null, base, driveToken);
+      await saveMonthlySheetLocal(res.sheet);
+      showToast(`تم استيراد بيانات (${res.filename}) وتحديث شهر ${ARABIC_MONTHS[targetMonth]} بنجاح.`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'تعذر استيراد النسخة الاحتياطية من Drive.',
+      );
+    }
+  };
+
+  const handleSetAuditStatus = async (
+    professorId: string,
+    month: number,
+    status: AuditStatus,
+    note: string,
+  ) => {
+    await saveAuditStatusLocal({
+      id: formatSheetId(professorId, DEFAULT_YEAR, month),
+      professorId,
+      year: DEFAULT_YEAR,
+      month,
+      status,
+      updatedById: currentUser.id,
+      updatedByName: currentUser.fullName,
+      note,
+      updatedAt: new Date().toISOString(),
+    });
+    showToast(`تم تحديث حالة التدقيق المالي إلى: ${note}.`);
+  };
+
+  const handleSendCorrectionNote = async (
+    professorId: string,
+    month: number,
+    weekIndex: number,
+    content: string,
+  ) => {
+    const now = new Date().toISOString();
+    await saveCorrectionNoteLocal({
+      id: createId('cn'),
+      professorId,
+      year: DEFAULT_YEAR,
+      month,
+      weekIndex,
+      senderId: currentUser.id,
+      senderName: currentUser.fullName,
+      senderRole: currentUser.role,
+      content,
+      status: 'OPEN',
+      deliveredAt: null,
+      resolvedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await saveAuditStatusLocal({
+      id: formatSheetId(professorId, DEFAULT_YEAR, month),
+      professorId,
+      year: DEFAULT_YEAR,
+      month,
+      status: 'CORRECTION_REQUIRED',
+      updatedById: currentUser.id,
+      updatedByName: currentUser.fullName,
+      note: content,
+      updatedAt: now,
+    });
+    showToast(
+      'تم إرسال ملاحظة التعديل الرسمية — ستصل للتدريسي وتتحول إلى (✓✓ وصلت) عند مزامنته.',
+    );
+  };
+
+  const handleMarkResolved = async (note: CorrectionNote) => {
+    const now = new Date().toISOString();
+    await saveCorrectionNoteLocal({
+      ...note,
+      status: 'RESOLVED',
+      resolvedAt: now,
+      updatedAt: now,
+    });
+    showToast('تم وسم الملاحظة بـ «تم التصحيح» بنجاح.');
+  };
+
+  const handleSendMessage = async (professorId: string, content: string) => {
+    await saveMessageLocal({
+      id: createId('msg'),
+      professorId,
+      senderId: currentUser.id,
+      senderName: currentUser.fullName,
+      senderRole: currentUser.role,
+      content,
+      month: selectedMonth,
+      createdAt: new Date().toISOString(),
+    });
+  };
+
+  const handleExportProfExcel = async (prof: UserRecord, sheet: MonthlySheet) => {
+    const pr = profiles.find((p) => p.userId === prof.id);
+    await exportProfessorMonthlyExcel(prof, pr, sheet, holidays, settings);
+    showToast(`تم تصدير استمارة ${prof.fullName} بصيغة Excel رسمي.`);
+  };
+
+  const handleExportDeptExcel = async (rows: DepartmentExportRow[], month: number) => {
+    await exportDepartmentConsolidatedExcel(rows, DEFAULT_YEAR, month, settings);
+    showToast(`تم تصدير كشف القسم المجمع لشهر ${ARABIC_MONTHS[month]}.`);
+  };
+
+  return (
+    <Layout
+      currentUser={currentUser}
+      activeScreen={activeScreen}
+      onNavigate={(screen) => {
+        setActiveScreen(screen);
+        if (screen !== 'sheet') setHighlightWeek(null);
+      }}
+      onSignOut={handleSignOut}
+      toastMessage={lastMessage}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+    >
+      {activeScreen === 'dashboard' && (
+        <ProfessorDashboard
+          professor={activeProfessor}
+          profile={activeProfile}
+          sheet={activeSheet}
+          holidays={holidays}
+          settings={settings}
+          auditStatus={activeAudit}
+          openNotes={openProfNotes}
+          selectedMonth={selectedMonth}
+          onMonthChange={(m) => {
+            setSelectedMonth(m);
+            setHighlightWeek(null);
+          }}
+          onJumpToCorrection={handleJumpToCorrection}
+          onExportExcel={() => void handleExportProfExcel(activeProfessor, activeSheet)}
+          onImportExcelFile={(f) => void handleImportExcelFile(f, selectedMonth)}
+          onBackupToDrive={() => void handleBackupToDrive(selectedMonth)}
+          onRestoreFromDrive={() => void handleRestoreFromDrive(selectedMonth)}
+          onPrintPdf={exportOrPrintPdf}
+          onGoToSheet={() => setActiveScreen('sheet')}
+        />
+      )}
+
+      {activeScreen === 'sheet' && (
+        <MonthlySheetView
+          professor={activeProfessor}
+          profile={activeProfile}
+          sheet={activeSheet}
+          holidays={holidays}
+          settings={settings}
+          auditStatus={activeAudit}
+          selectedMonth={selectedMonth}
+          highlightWeek={highlightWeek}
+          onMonthChange={(m) => {
+            setSelectedMonth(m);
+            setHighlightWeek(null);
+          }}
+          onUpdateSheet={(next) => void saveMonthlySheetLocal(next)}
+          onUpdateProfessorMeta={(patch) =>
+            void saveUserLocal({ ...activeProfessor, ...patch })
+          }
+          onToggleAutoDeductHolidays={(enabled) =>
+            void saveProfileLocal({ ...activeProfile, autoDeductHolidays: enabled })
+          }
+          onSubmitForAudit={() =>
+            void handleSetAuditStatus(
+              activeProfessor.id,
+              selectedMonth,
+              'PENDING_REVIEW',
+              'تم الإرسال للتدقيق المالي',
+            )
+          }
+          onExportExcel={() => void handleExportProfExcel(activeProfessor, activeSheet)}
+          onPrintPdf={exportOrPrintPdf}
+        />
+      )}
+
+      {activeScreen === 'schedule' && (
+        <ScheduleHolidaysView
+          profile={activeProfile}
+          holidays={holidays}
+          year={DEFAULT_YEAR}
+          selectedMonth={selectedMonth}
+          onMonthChange={setSelectedMonth}
+          onUpdateProfile={(next) => void saveProfileLocal(next)}
+          onAutoFillMonth={(m) => void handleAutoFillMonth(m)}
+        />
+      )}
+
+      {activeScreen === 'data' && (
+        <DataManagementView
+          currentUser={currentUser}
+          professors={professors}
+          selectedMonth={selectedMonth}
+          year={DEFAULT_YEAR}
+          onMonthChange={setSelectedMonth}
+          onImportExcelFile={(f, m, pid) => void handleImportExcelFile(f, m, pid)}
+          onExportExcel={(m, pid) => {
+            const prof = users.find((u) => u.id === pid) ?? activeProfessor;
+            const sheetId = formatSheetId(prof.id, DEFAULT_YEAR, m);
+            const sheet =
+              monthlySheets.find((s) => s.id === sheetId) ??
+              createEmptyMonthlySheet(prof.id, DEFAULT_YEAR, m);
+            void handleExportProfExcel(prof, sheet);
+          }}
+          onBackupToDrive={(m, pid) => handleBackupToDrive(m, pid)}
+          onRestoreFromDrive={(m, pid, entryId) => handleRestoreFromDrive(m, pid, entryId)}
+          onPrintPdf={exportOrPrintPdf}
+        />
+      )}
+
+      {activeScreen === 'notifications' && (
+        <NotificationsChatView
+          currentUser={currentUser}
+          correctionNotes={profNotes}
+          messages={profMessages}
+          onJumpToCorrection={handleJumpToCorrection}
+          onMarkResolved={(n) => void handleMarkResolved(n)}
+          onSendMessage={(content) =>
+            void handleSendMessage(activeProfessor.id, content)
+          }
+        />
+      )}
+
+      {activeScreen === 'accountant' && (
+        <AccountantPortal
+          currentUser={currentUser}
+          professors={professors}
+          profiles={profiles}
+          sheets={monthlySheets}
+          holidays={holidays}
+          settings={settings}
+          auditStatuses={auditStatuses}
+          correctionNotes={correctionNotes}
+          messages={messages}
+          year={DEFAULT_YEAR}
+          onSetAuditStatus={(pid, m, s, note) =>
+            void handleSetAuditStatus(pid, m, s, note)
+          }
+          onSendCorrectionNote={(pid, m, w, c) =>
+            void handleSendCorrectionNote(pid, m, w, c)
+          }
+          onSendMessage={(pid, c) => void handleSendMessage(pid, c)}
+          onExportProfessorExcel={(p, s) => void handleExportProfExcel(p, s)}
+          onPrintPdf={exportOrPrintPdf}
+        />
+      )}
+
+      {activeScreen === 'admin' && (
+        <AdminPortal
+          currentUser={currentUser}
+          users={users}
+          profiles={profiles}
+          sheets={monthlySheets}
+          holidays={holidays}
+          settings={settings}
+          auditStatuses={auditStatuses}
+          correctionNotes={correctionNotes}
+          messages={messages}
+          year={DEFAULT_YEAR}
+          searchQuery={searchQuery}
+          onSaveUser={(u) => void saveUserLocal(u)}
+          onSaveHoliday={(h: HolidayRecord) => void saveHolidayLocal(h)}
+          onDeleteHoliday={(id) => void deleteHolidayLocal(id)}
+          onSaveSettings={(s) => void saveSettingsLocal(s)}
+          onSendCorrectionNote={(pid, m, w, c) =>
+            void handleSendCorrectionNote(pid, m, w, c)
+          }
+          onSendMessage={(pid, c) => void handleSendMessage(pid, c)}
+          onExportDepartmentExcel={(rows, m) => void handleExportDeptExcel(rows, m)}
+          onPrintPdf={exportOrPrintPdf}
+        />
+      )}
+    </Layout>
+  );
+}

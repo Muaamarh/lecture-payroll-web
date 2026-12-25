@@ -1,0 +1,23 @@
+name = "lecture-payroll-api"
+main = "src/index.ts"
+compatibility_date = "2025-01-15"
+
+[vars]
+FIREBASE_PROJECT_ID = "your-firebase-project-id"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lecture-payroll-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[r2_buckets]]
+binding = "BACKUPS_BUCKET"
+bucket_name = "lecture-payroll-backups"
+
+[[durable_objects.bindings]]
+name = "REALTIME_ROOM"
+class_name = "RealtimeRoom"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["RealtimeRoom"]

@@ -1,0 +1,280 @@
+import { describe, expect, it } from 'vitest';
+import {
+  autoFillWeeksFromSchedule,
+  calculateMonth,
+  calculateWeek,
+  createEmptyMonthlySheet,
+  DEFAULT_RATES,
+  emptyDayHours,
+  isFinancialAuditLocked,
+} from '../src/shared/calculator';
+import {
+  SEED_HOLIDAYS,
+  SEED_MONTHLY_SHEETS,
+  SEED_PROFILES,
+  SEED_SETTINGS,
+  SEED_USERS,
+} from '../src/shared/demo-seed';
+import {
+  buildProfessorMonthlyWorkbook,
+  importProfessorMonthlyExcelBuffer,
+} from '../src/services/excelExporter';
+import type { WeekSheet } from '../src/shared/types';
+
+function makeWeek(overrides: Partial<WeekSheet> = {}): WeekSheet {
+  return {
+    weekIndex: 1,
+    startDate: '2026-12-06',
+    endDate: '2026-12-10',
+    undergrad: emptyDayHours(),
+    masters: emptyDayHours(),
+    phd: emptyDayHours(),
+    mastersMultiplierEnabled: true,
+    phdMultiplierEnabled: true,
+    supervision: { educational: 0, committees: 0, other: 0 },
+    ...overrides,
+  };
+}
+
+describe('Payroll Calculation Engine (محرك الحسابات)', () => {
+  it('matches Dr. Khamael December 2026 Excel sheet exactly (1,200,000 IQD)', () => {
+    const khamael = SEED_USERS.find((u) => u.id === 'prof-khamael')!;
+    const decSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === 'prof-khamael:2026-12')!;
+
+    const result = calculateMonth(decSheet, {
+      weeklyQuota: khamael.weeklyQuota, // 4
+      academicTitle: khamael.academicTitle, // أستاذ
+      rates: DEFAULT_RATES,
+      holidays: SEED_HOLIDAYS,
+      autoDeductHolidays: true,
+    });
+
+    expect(result.weeks.map((w) => w.payableUndergrad)).toEqual([4, 4, 4, 4, 0]);
+    expect(result.weeks.map((w) => w.payablePostgrad)).toEqual([12, 12, 12, 8, 8]);
+    expect(result.weeks.map((w) => w.totalAmount)).toEqual([
+      280_000,
+      280_000,
+      280_000,
+      200_000,
+      160_000,
+    ]);
+    expect(result.totalPayableUndergrad).toBe(16);
+    expect(result.totalUndergradAmount).toBe(160_000);
+    expect(result.totalPayablePostgrad).toBe(52);
+    expect(result.totalPostgradAmount).toBe(1_040_000);
+    expect(result.grandTotal).toBe(1_200_000);
+    expect(result.tafqeet).toBe('مليون ومائتان ألف دينار عراقي فقط لا غير');
+  });
+
+  it('matches Dr. Khamael November 2026 mid-month promotion sheet (760,000 IQD)', () => {
+    const khamael = SEED_USERS.find((u) => u.id === 'prof-khamael')!;
+    const novSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === 'prof-khamael:2026-11')!;
+
+    const result = calculateMonth(novSheet, {
+      weeklyQuota: khamael.weeklyQuota,
+      academicTitle: khamael.academicTitle,
+      rates: DEFAULT_RATES,
+      holidays: SEED_HOLIDAYS,
+      autoDeductHolidays: true,
+    });
+
+    // Weeks 1-3 at assistant professor rates (8,000 / 12,000) -> 160,000 each
+    expect(result.weeks[0].effectiveTitle).toBe('أستاذ مساعد');
+    expect(result.weeks[0].totalAmount).toBe(160_000);
+    expect(result.weeks[1].totalAmount).toBe(160_000);
+    expect(result.weeks[2].totalAmount).toBe(160_000);
+    // Week 4 promoted to professor rates (10,000 / 20,000) -> 280,000
+    expect(result.weeks[3].effectiveTitle).toBe('أستاذ');
+    expect(result.weeks[3].promotionNote).toBe('تغيير اللقب العلمي إلى أستاذ');
+    expect(result.weeks[3].totalAmount).toBe(280_000);
+    expect(result.grandTotal).toBe(760_000);
+  });
+
+  it('deducts quota deficit from postgraduate hours first', () => {
+    const week = makeWeek({
+      undergrad: { ...emptyDayHours(), sun: 2 }, // 2 < quota 4 => raw = -2
+      masters: { ...emptyDayHours(), mon: 3 },   // 3 * 2 = 6 postgrad
+      supervision: { educational: 0, committees: 0, other: 0 },
+    });
+
+    const result = calculateWeek(week, {
+      weeklyQuota: 4,
+      academicTitle: 'أستاذ',
+      rates: DEFAULT_RATES,
+      holidays: [],
+      autoDeductHolidays: true,
+    });
+
+    expect(result.rawUndergrad).toBe(-2);
+    expect(result.payableUndergrad).toBe(0);
+    expect(result.deficitDeductedFromPostgrad).toBe(2);
+    expect(result.payablePostgrad).toBe(4);
+    expect(result.totalAmount).toBe(4 * 20_000);
+  });
+
+  it('includes committee hours in undergrad total before quota subtraction', () => {
+    const week = makeWeek({
+      undergrad: { ...emptyDayHours(), sun: 3 },
+      supervision: { educational: 1, committees: 3, other: 2 },
+    });
+
+    const result = calculateWeek(week, {
+      weeklyQuota: 4,
+      academicTitle: 'مدرس',
+      rates: DEFAULT_RATES,
+      holidays: [],
+      autoDeductHolidays: true,
+    });
+
+    // (3 + 3 committees) - 4 quota = 2 payable undergrad
+    expect(result.payableUndergrad).toBe(2);
+    expect(result.supervisionTotal).toBe(6);
+    expect(result.undergradAmount).toBe(2 * 6_000);
+  });
+
+  it('respects ×2 postgraduate multiplier ON and OFF', () => {
+    const base = makeWeek({
+      undergrad: { ...emptyDayHours(), sun: 4 },
+      masters: { ...emptyDayHours(), mon: 2, projects: 3 },
+      phd: { ...emptyDayHours(), tue: 1 },
+    });
+
+    const onRes = calculateWeek(base, {
+      weeklyQuota: 4,
+      academicTitle: 'أستاذ',
+      rates: DEFAULT_RATES,
+      holidays: [],
+      autoDeductHolidays: false,
+    });
+    // Masters: 2*2 + 3 = 7, PhD: 1*2 = 2 => 9
+    expect(onRes.mastersTotal).toBe(7);
+    expect(onRes.phdTotal).toBe(2);
+    expect(onRes.payablePostgrad).toBe(9);
+
+    const offRes = calculateWeek(
+      { ...base, mastersMultiplierEnabled: false, phdMultiplierEnabled: false },
+      {
+        weeklyQuota: 4,
+        academicTitle: 'أستاذ',
+        rates: DEFAULT_RATES,
+        holidays: [],
+        autoDeductHolidays: false,
+      },
+    );
+    // Masters: 2*1 + 3 = 5, PhD: 1*1 = 1 => 6
+    expect(offRes.mastersTotal).toBe(5);
+    expect(offRes.phdTotal).toBe(1);
+    expect(offRes.payablePostgrad).toBe(6);
+  });
+
+  it('toggles automatic holiday deduction properly', () => {
+    // 2026-12-28 (Mon) is بدء الامتحانات النهائية
+    const week = makeWeek({
+      startDate: '2026-12-27',
+      endDate: '2026-12-31',
+      undergrad: { ...emptyDayHours(), sun: 2, mon: 4, projects: 2 },
+    });
+
+    const deducted = calculateWeek(week, {
+      weeklyQuota: 4,
+      academicTitle: 'أستاذ',
+      rates: DEFAULT_RATES,
+      holidays: SEED_HOLIDAYS,
+      autoDeductHolidays: true,
+    });
+    expect(deducted.effectiveUndergradDays.mon).toBe(0);
+    expect(deducted.deductedHolidayDays).toBeGreaterThanOrEqual(3); // Mon 28, Tue 29, Wed 30
+    expect(deducted.payableUndergrad).toBe(0);
+
+    const kept = calculateWeek(week, {
+      weeklyQuota: 4,
+      academicTitle: 'أستاذ',
+      rates: DEFAULT_RATES,
+      holidays: SEED_HOLIDAYS,
+      autoDeductHolidays: false,
+    });
+    expect(kept.effectiveUndergradDays.mon).toBe(4);
+    expect(kept.deductedHolidayDays).toBe(0);
+    expect(kept.payableUndergrad).toBe(4);
+  });
+
+  it('auto-fills weeks from professor weekly schedule respecting holidays', () => {
+    const profile = SEED_PROFILES.find((p) => p.userId === 'prof-khamael')!;
+    const emptySheet = createEmptyMonthlySheet('prof-khamael', 2026, 12);
+    const filled = autoFillWeeksFromSchedule(
+      emptySheet,
+      profile.schedule,
+      SEED_HOLIDAYS,
+      true,
+    );
+
+    // Week 1 has Sun=2, Mon=4 (undergrad), Wed=2 (PhD)
+    expect(filled.weeks[0].undergrad.sun).toBe(2);
+    expect(filled.weeks[0].undergrad.mon).toBe(4);
+    expect(filled.weeks[0].phd.wed).toBe(2);
+    // Week 5 Mon 2026-12-28 is exam holiday => auto-zeroed
+    expect(filled.weeks[4].undergrad.mon).toBe(0);
+  });
+
+  it('builds a valid RTL ExcelJS workbook matching official structure', async () => {
+    const khamael = SEED_USERS.find((u) => u.id === 'prof-khamael')!;
+    const profile = SEED_PROFILES.find((p) => p.userId === 'prof-khamael')!;
+    const decSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === 'prof-khamael:2026-12')!;
+
+    const wb = buildProfessorMonthlyWorkbook(
+      khamael,
+      profile,
+      decSheet,
+      SEED_HOLIDAYS,
+      SEED_SETTINGS,
+    );
+    const ws = wb.getWorksheet('كانون الأول');
+    expect(ws).toBeDefined();
+    expect(ws!.views[0]?.rightToLeft).toBe(true);
+
+    const buffer = await wb.xlsx.writeBuffer();
+    expect(buffer.byteLength).toBeGreaterThan(2000);
+
+    // Round-trip import from Excel buffer
+    const emptyTarget = createEmptyMonthlySheet('prof-khamael', 2026, 12);
+    const imported = await importProfessorMonthlyExcelBuffer(
+      buffer as ArrayBuffer,
+      emptyTarget,
+    );
+    const importedCalc = calculateMonth(imported, {
+      weeklyQuota: khamael.weeklyQuota,
+      academicTitle: khamael.academicTitle,
+      rates: DEFAULT_RATES,
+      holidays: SEED_HOLIDAYS,
+      autoDeductHolidays: true,
+    });
+    expect(importedCalc.grandTotal).toBe(1_200_000);
+  });
+
+  it('evaluates Admin manual lock and 30-day auto-lock timer accurately', () => {
+    const start = '2026-12-01T00:00:00.000Z';
+    const day10 = Date.parse('2026-12-11T00:00:00.000Z');
+    const day31 = Date.parse('2027-01-01T00:00:00.000Z');
+
+    expect(isFinancialAuditLocked(SEED_SETTINGS).locked).toBe(false);
+
+    const manualLocked = isFinancialAuditLocked({
+      ...SEED_SETTINGS,
+      auditLock: { manualLocked: true, autoLockAfterDays: null, autoLockStartedAt: null },
+    });
+    expect(manualLocked.locked).toBe(true);
+    expect(manualLocked.reason).toBe('manual');
+
+    const timedSettings = {
+      ...SEED_SETTINGS,
+      auditLock: { manualLocked: false, autoLockAfterDays: 30, autoLockStartedAt: start },
+    };
+    const beforeExpiry = isFinancialAuditLocked(timedSettings, day10);
+    expect(beforeExpiry.locked).toBe(false);
+    expect(beforeExpiry.remainingDays).toBe(20);
+
+    const afterExpiry = isFinancialAuditLocked(timedSettings, day31);
+    expect(afterExpiry.locked).toBe(true);
+    expect(afterExpiry.reason).toBe('timer');
+  });
+});

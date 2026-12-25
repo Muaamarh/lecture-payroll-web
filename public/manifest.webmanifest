@@ -1,0 +1,19 @@
+{
+  "name": "نظام احتساب أجور المحاضرات الإضافية",
+  "short_name": "أجور المحاضرات",
+  "description": "نظام رقمي متكامل لاحتساب وتدقيق وإدارة أجور المحاضرات الإضافية للتدريسيين — يعمل أوفلاين ويزامن تلقائياً",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#1E3A5F",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
