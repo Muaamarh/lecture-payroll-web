@@ -3,7 +3,6 @@ import {
   CloudUpload,
   FileSpreadsheet,
   FolderDown,
-  Printer,
   Upload,
 } from 'lucide-react';
 import { ARABIC_MONTHS, type UserRecord } from '../shared/types';
@@ -24,7 +23,6 @@ interface DataManagementViewProps {
   onExportExcel: (month: number, professorId: string) => void;
   onBackupToDrive: (month: number, professorId: string) => Promise<void>;
   onRestoreFromDrive: (month: number, professorId: string, entryId?: string) => Promise<void>;
-  onPrintPdf: () => void;
 }
 
 export function DataManagementView({
@@ -37,7 +35,6 @@ export function DataManagementView({
   onExportExcel,
   onBackupToDrive,
   onRestoreFromDrive,
-  onPrintPdf,
 }: DataManagementViewProps) {
   const isAdmin = currentUser.role === 'ADMIN';
   const [targetProfId, setTargetProfId] = useState(
@@ -86,9 +83,6 @@ export function DataManagementView({
         <h1 className="font-cairo font-extrabold text-xl sm:text-2xl text-navy">
           البيانات والاستيراد والتصدير
         </h1>
-        <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-          استيراد وتصدير استمارات المحاضرات بصيغة Excel (.xlsx) وإدارة النسخ الاحتياطي عبر Google Drive.
-        </p>
       </div>
 
       {/* Scope Selectors */}
@@ -197,20 +191,9 @@ export function DataManagementView({
         {/* Google Drive Backup + Direct Export */}
         <section className="lg:col-span-6 space-y-4">
           <div className="surface-card p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-cairo font-bold text-base text-navy">
-                النسخ الاحتياطي عبر Google Drive
-              </h2>
-              <span
-                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                  driveToken
-                    ? 'bg-emerald-tint text-emerald-deep border-emerald/25'
-                    : 'bg-amber-tint text-amber-deep border-amber/30'
-                }`}
-              >
-                {driveToken ? 'متصل بحساب Drive' : 'حفظ بأرشيف المتصفح (بانتظار OAuth)'}
-              </span>
-            </div>
+            <h2 className="font-cairo font-bold text-base text-navy">
+              النسخ الاحتياطي عبر Google Drive
+            </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
@@ -270,26 +253,16 @@ export function DataManagementView({
 
           <div className="surface-card p-5 space-y-3">
             <h2 className="font-cairo font-bold text-base text-navy">
-              التصدير والطباعة الرسمية
+              التصدير الرسمي
             </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => onExportExcel(selectedMonth, effectiveProfId)}
-                className="flex items-center justify-center gap-2 rounded-xl border border-emerald/30 bg-emerald-tint hover:bg-emerald-100 text-emerald-deep py-2.5 px-4 text-xs font-cairo font-bold transition"
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>تصدير إكسل رسمي (.xlsx)</span>
-              </button>
-              <button
-                type="button"
-                onClick={onPrintPdf}
-                className="flex items-center justify-center gap-2 rounded-xl border border-danger/25 bg-danger-tint hover:bg-red-100 text-danger-deep py-2.5 px-4 text-xs font-cairo font-bold transition"
-              >
-                <Printer className="w-4 h-4" />
-                <span>طباعة / تصدير PDF (A4)</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onExportExcel(selectedMonth, effectiveProfId)}
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-emerald/30 bg-emerald-tint hover:bg-emerald-100 text-emerald-deep py-2.5 px-4 text-xs font-cairo font-bold transition"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>تصدير إكسل رسمي (.xlsx)</span>
+            </button>
           </div>
         </section>
       </div>

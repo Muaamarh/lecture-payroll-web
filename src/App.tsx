@@ -551,7 +551,6 @@ export function App() {
           }}
           onBackupToDrive={(m, pid) => handleBackupToDrive(m, pid)}
           onRestoreFromDrive={(m, pid, entryId) => handleRestoreFromDrive(m, pid, entryId)}
-          onPrintPdf={exportOrPrintPdf}
         />
       )}
 

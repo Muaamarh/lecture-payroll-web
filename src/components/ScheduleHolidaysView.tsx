@@ -166,9 +166,6 @@ export function ScheduleHolidaysView({
         <h1 className="font-cairo font-extrabold text-xl sm:text-2xl text-navy">
           جدول الدروس الأسبوعي وطلبة الإشراف وتقويم العطل
         </h1>
-        <p className="text-sm text-slate-600 mt-0.5">
-          انقر على أي خلية في الجدول لإضافة أو تعديل المحاضرة.
-        </p>
       </div>
 
       {/* Weekly Timetable Card (mirrors IMG_0275) */}
