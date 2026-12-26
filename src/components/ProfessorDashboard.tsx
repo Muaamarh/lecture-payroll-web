@@ -71,8 +71,6 @@ export function ProfessorDashboard({
 
   const monthTitle = `${ARABIC_MONTHS[selectedMonth]} ${sheet.year}`;
 
-  // Summarize actual teaching subjects from schedule
-  const scheduleRows = profile?.schedule ?? [];
   const undergradRate = settings.rates[professor.academicTitle].undergrad;
   const postgradRate = settings.rates[professor.academicTitle].postgrad;
 
@@ -314,8 +312,56 @@ export function ProfessorDashboard({
           </div>
         </section>
 
-        {/* Left Side: Quick Exports + Hours Summary */}
+        {/* Left Side: Hours Summary + Quick Exports */}
         <div className="xl:col-span-4 space-y-5">
+          <section className="surface-card p-5">
+            <h2 className="font-cairo font-bold text-base text-navy mb-3">
+              تفاصيل ساعات التدريس ({monthTitle})
+            </h2>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-xs text-slate-500">
+                    <th className="py-2 text-right font-semibold">الفئة</th>
+                    <th className="py-2 text-center font-semibold">الساعات</th>
+                    <th className="py-2 text-left font-semibold">المستحق</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  <tr>
+                    <td className="py-2.5 text-slate-800">دراسات أولية إضافية</td>
+                    <td className="py-2.5 text-center tabular-nums font-semibold">
+                      {calc.totalPayableUndergrad} ساعة
+                    </td>
+                    <td className="py-2.5 text-left tabular-nums font-semibold text-navy">
+                      {formatIQD(calc.totalUndergradAmount)} د.ع
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 text-slate-800">دراسات عليا (×2)</td>
+                    <td className="py-2.5 text-center tabular-nums font-semibold">
+                      {calc.totalPayablePostgrad} ساعة
+                    </td>
+                    <td className="py-2.5 text-left tabular-nums font-semibold text-navy">
+                      {formatIQD(calc.totalPostgradAmount)} د.ع
+                    </td>
+                  </tr>
+                  <tr className="bg-emerald-tint/60">
+                    <td className="py-2.5 px-2 font-cairo font-bold text-emerald-deep">
+                      المجموع
+                    </td>
+                    <td className="py-2.5 text-center tabular-nums font-bold text-emerald-deep">
+                      {calc.totalPayableUndergrad + calc.totalPayablePostgrad} ساعة
+                    </td>
+                    <td className="py-2.5 px-2 text-left tabular-nums font-extrabold text-emerald-deep">
+                      {formatIQD(calc.grandTotal)} د.ع
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <section className="surface-card p-5 space-y-2.5">
             <h2 className="font-cairo font-bold text-base text-navy">
               إجراءات التصدير والاستيراد
@@ -363,60 +409,6 @@ export function ProfessorDashboard({
               <span>فتح استمارة {ARABIC_MONTHS[selectedMonth]}</span>
               <ArrowLeft className="w-4 h-4" />
             </button>
-          </section>
-
-          <section className="surface-card p-5">
-            <h2 className="font-cairo font-bold text-base text-navy mb-3">
-              تفاصيل ساعات التدريس ({monthTitle})
-            </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs text-slate-500">
-                    <th className="py-2 text-right font-semibold">الفئة</th>
-                    <th className="py-2 text-center font-semibold">الساعات</th>
-                    <th className="py-2 text-left font-semibold">المستحق</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  <tr>
-                    <td className="py-2.5 text-slate-800">دراسات أولية إضافية</td>
-                    <td className="py-2.5 text-center tabular-nums font-semibold">
-                      {calc.totalPayableUndergrad} ساعة
-                    </td>
-                    <td className="py-2.5 text-left tabular-nums font-semibold text-navy">
-                      {formatIQD(calc.totalUndergradAmount)} د.ع
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 text-slate-800">دراسات عليا (×2)</td>
-                    <td className="py-2.5 text-center tabular-nums font-semibold">
-                      {calc.totalPayablePostgrad} ساعة
-                    </td>
-                    <td className="py-2.5 text-left tabular-nums font-semibold text-navy">
-                      {formatIQD(calc.totalPostgradAmount)} د.ع
-                    </td>
-                  </tr>
-                  <tr className="bg-emerald-tint/60">
-                    <td className="py-2.5 px-2 font-cairo font-bold text-emerald-deep">
-                      المجموع
-                    </td>
-                    <td className="py-2.5 text-center tabular-nums font-bold text-emerald-deep">
-                      {calc.totalPayableUndergrad + calc.totalPayablePostgrad} ساعة
-                    </td>
-                    <td className="py-2.5 px-2 text-left tabular-nums font-extrabold text-emerald-deep">
-                      {formatIQD(calc.grandTotal)} د.ع
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            {scheduleRows.length > 0 && (
-              <p className="text-[11px] text-slate-500 mt-3">
-                المواد المسجلة في الجدول الأسبوعي:{' '}
-                {scheduleRows.map((s) => s.subject).join(' • ')}
-              </p>
-            )}
           </section>
         </div>
       </div>
