@@ -214,9 +214,31 @@ describe('Payroll Calculation Engine (محرك الحسابات)', () => {
       SEED_HOLIDAYS,
       SEED_SETTINGS,
     );
+    expect(wb.worksheets.length).toBe(1);
     const ws = wb.getWorksheet('كانون الأول');
     expect(ws).toBeDefined();
     expect(ws!.views[0]?.rightToLeft).toBe(true);
+
+    // Verify exact official Iraqi university template coordinates & styling
+    expect(ws!.getCell('A1').value).toBe('استمارة احتساب اجور المحاضرات الاضافية');
+    expect(ws!.getCell('B3').value).toBe(khamael.fullName);
+    expect(ws!.getCell('F3').value).toBe(4);
+    expect(ws!.getCell('I3').value).toBe(10000);
+    expect(ws!.getCell('I4').value).toBe(20000);
+    expect(ws!.getColumn(10).hidden).toBe(true);
+    expect(ws!.getCell('J3').value).toBe(khamael.id);
+    expect(String(ws!.getCell('A6').value)).toMatch(/^الأسبوع الأول/);
+    expect(String(ws!.getCell('A42').value)).toMatch(/^الأسبوع الخامس/);
+    expect(ws!.getCell('A11').value).toBe('الأشراف و اللجان');
+    expect((ws!.getCell('F59').value as { result: number }).result).toBe(1_200_000);
+    expect((ws!.getCell('C62').value as { result: number }).result).toBe(1_200_000);
+    expect(ws!.getCell('C62').numFmt).toBe('"د.ع." #,##0.00_-');
+    expect(ws!.getCell('A69').value).toBe('اليوم');
+    expect(ws!.getCell('B70').value).toBe('تعلم الآلة نظري');
+    expect(ws!.getCell('A79').value).toBe('ت');
+    expect(ws!.getCell('A84').value).toBe('المجموع');
+    expect(ws!.getCell('A87').value).toBe('التدريسي:');
+    expect(ws!.getCell('A91').value).toBe('رئيس القسم:');
 
     const buffer = await wb.xlsx.writeBuffer();
     expect(buffer.byteLength).toBeGreaterThan(2000);
@@ -235,6 +257,61 @@ describe('Payroll Calculation Engine (محرك الحسابات)', () => {
       autoDeductHolidays: true,
     });
     expect(importedCalc.grandTotal).toBe(1_200_000);
+  });
+
+  it('round-trips supervision hours and selects matching month sheet on import', async () => {
+    const ExcelJS = (await import('exceljs')).default;
+    const khamael = SEED_USERS.find((u) => u.id === KHAMAEL_ID)!;
+    const profile = SEED_PROFILES.find((p) => p.userId === KHAMAEL_ID)!;
+    const novSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === `${KHAMAEL_ID}:2026-11`)!;
+    const decSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === `${KHAMAEL_ID}:2026-12`)!;
+
+    const novWithSup = {
+      ...novSheet,
+      weeks: novSheet.weeks.map((w, i) =>
+        i === 0 ? { ...w, supervision: { educational: 2, committees: 3, other: 1 } } : w,
+      ),
+    };
+    const decWithSup = {
+      ...decSheet,
+      weeks: decSheet.weeks.map((w, i) =>
+        i === 0 ? { ...w, supervision: { educational: 5, committees: 4, other: 2 } } : w,
+      ),
+    };
+
+    const novWb = buildProfessorMonthlyWorkbook(khamael, profile, novWithSup, SEED_HOLIDAYS, SEED_SETTINGS);
+    const decWb = buildProfessorMonthlyWorkbook(khamael, profile, decWithSup, SEED_HOLIDAYS, SEED_SETTINGS);
+
+    const combinedWb = new ExcelJS.Workbook();
+    for (const [name, srcWb] of [
+      ['11', novWb],
+      ['12', decWb],
+    ] as const) {
+      const srcWs = srcWb.worksheets[0];
+      const destWs = combinedWb.addWorksheet(name);
+      srcWs.eachRow({ includeEmpty: false }, (row, rIdx) => {
+        row.eachCell({ includeEmpty: false }, (cell, cIdx) => {
+          destWs.getCell(rIdx, cIdx).value = cell.value;
+        });
+      });
+    }
+
+    const buffer = (await combinedWb.xlsx.writeBuffer()) as ArrayBuffer;
+    const targetDec = createEmptyMonthlySheet(KHAMAEL_ID, 2026, 12);
+    const importedDec = await importProfessorMonthlyExcelBuffer(buffer, targetDec, khamael);
+    expect(importedDec.weeks[0].supervision).toEqual({
+      educational: 5,
+      committees: 4,
+      other: 2,
+    });
+
+    const targetNov = createEmptyMonthlySheet(KHAMAEL_ID, 2026, 11);
+    const importedNov = await importProfessorMonthlyExcelBuffer(buffer, targetNov, khamael);
+    expect(importedNov.weeks[0].supervision).toEqual({
+      educational: 2,
+      committees: 3,
+      other: 1,
+    });
   });
 
   it('evaluates Admin manual lock and 30-day auto-lock timer accurately', () => {
@@ -395,6 +472,19 @@ describe('Scoped multi-professor Excel export & self-only import', () => {
     );
     expect(multiWb.worksheets.length).toBe(3);
     expect(multiWb.worksheets[0].name).toBe('كشف القسم المجمع');
+    const khamaelWs = multiWb.worksheets[1];
+    const ranaWs = multiWb.worksheets[2];
+    expect(khamaelWs.getCell('A1').value).toBe('استمارة احتساب اجور المحاضرات الاضافية');
+    expect(ranaWs.getCell('A1').value).toBe('استمارة احتساب اجور المحاضرات الاضافية');
+    expect((khamaelWs.getCell('C62').value as { result: number }).result).toBe(1_200_000);
+    const expectedRanaTotal = calculateMonth(ranaSheet, {
+      weeklyQuota: rana.weeklyQuota,
+      academicTitle: rana.academicTitle,
+      rates: DEFAULT_RATES,
+      holidays: SEED_HOLIDAYS,
+      autoDeductHolidays: ranaProfile.autoDeductHolidays,
+    }).grandTotal;
+    expect((ranaWs.getCell('C62').value as { result: number }).result).toBe(expectedRanaTotal);
 
     const multiBuffer = (await multiWb.xlsx.writeBuffer()) as ArrayBuffer;
     const ranaBase = createEmptyMonthlySheet(RANA_ID, 2026, 12);

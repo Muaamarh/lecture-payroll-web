@@ -43,7 +43,6 @@ import {
   runHybridSync,
 } from './services/syncService';
 import {
-  exportDepartmentConsolidatedExcel,
   exportProfessorMonthlyExcel,
   exportSelectedProfessorsExcel,
   importProfessorMonthlyExcelBuffer,
@@ -535,14 +534,17 @@ export function App() {
   };
 
   const handleExportProfExcel = async (prof: UserRecord, sheet: MonthlySheet) => {
+    if (currentUser.role === 'PROFESSOR' && prof.id !== currentUser.id) return;
     const pr = profiles.find((p) => p.userId === prof.id);
     await exportProfessorMonthlyExcel(prof, pr, sheet, holidays, settings);
     showToast(`تم تصدير استمارة ${prof.fullName} بصيغة Excel رسمي.`);
   };
 
   const handleExportDeptExcel = async (rows: DepartmentExportRow[], month: number) => {
-    await exportDepartmentConsolidatedExcel(rows, DEFAULT_YEAR, month, settings);
-    showToast(`تم تصدير كشف القسم المجمع لشهر ${ARABIC_MONTHS[month]}.`);
+    await handleExportSelectedProfessorsExcel(
+      rows.map((r) => r.professor.id),
+      month,
+    );
   };
 
   const handleExportSelectedProfessorsExcel = async (
