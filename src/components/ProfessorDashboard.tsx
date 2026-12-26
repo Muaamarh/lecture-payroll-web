@@ -96,9 +96,12 @@ export function ProfessorDashboard({
             </div>
             <div>
               <h2 className="font-cairo font-bold text-sm text-danger-deep">
-                تبليغ تعديل رسمي ({openNotes.length}) — {ARABIC_MONTHS[openNotes[0].month]}{' '}
-                / الأسبوع {WEEK_ORDINALS[openNotes[0].weekIndex - 1] || openNotes[0].weekIndex}
+                تبليغ تعديل رسمي ({openNotes.length})
               </h2>
+              <p className="text-xs text-danger-deep/80 mt-0.5">
+                {ARABIC_MONTHS[openNotes[0].month]} / الأسبوع{' '}
+                {WEEK_ORDINALS[openNotes[0].weekIndex - 1] || openNotes[0].weekIndex}
+              </p>
               <p className="text-sm text-slate-800 mt-0.5 leading-relaxed">
                 {openNotes[0].content}
               </p>
@@ -243,9 +246,14 @@ export function ProfessorDashboard({
         {/* Weekly Earnings Chart */}
         <section className="xl:col-span-8 surface-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-            <h2 className="font-cairo font-bold text-base text-navy">
-              مخطط المستحقات الأسبوعية — {monthTitle}
-            </h2>
+            <div>
+              <h2 className="font-cairo font-bold text-base text-navy">
+                مخطط المستحقات الأسبوعية
+              </h2>
+              <p className="text-sm text-slate-600 mt-0.5">
+                {monthTitle}
+              </p>
+            </div>
             <div className="flex items-center gap-4 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-sm bg-navy inline-block" />

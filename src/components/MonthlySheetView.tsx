@@ -137,8 +137,11 @@ export function MonthlySheetView({
           {professor.university} — {professor.college} — {professor.department}
         </p>
         <h1 className="font-cairo font-extrabold text-xl mt-1">
-          استمارة احتساب أجور المحاضرات الإضافية — {ARABIC_MONTHS[selectedMonth]} {sheet.year}
+          استمارة احتساب أجور المحاضرات الإضافية
         </h1>
+        <p className="font-cairo font-bold text-base mt-0.5">
+          {ARABIC_MONTHS[selectedMonth]} {sheet.year}
+        </p>
       </div>
 
       {/* Action Bar */}
@@ -857,9 +860,14 @@ export function MonthlySheetView({
       {/* Monthly Summary Table */}
       <section className="surface-card print-avoid-break overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-cairo font-bold text-base text-navy">
-            خلاصة الأسابيع والمبلغ المستحق — {ARABIC_MONTHS[selectedMonth]} {sheet.year}
-          </h2>
+          <div>
+            <h2 className="font-cairo font-bold text-base text-navy">
+              خلاصة الأسابيع والمبلغ المستحق
+            </h2>
+            <p className="text-sm text-slate-600 mt-0.5">
+              {ARABIC_MONTHS[selectedMonth]} {sheet.year}
+            </p>
+          </div>
           <span
             className={`text-xs font-cairo font-bold rounded-full border px-3 py-1 ${statusMeta.bgClass} ${statusMeta.textClass} ${statusMeta.borderClass}`}
           >
