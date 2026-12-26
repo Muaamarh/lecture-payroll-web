@@ -78,6 +78,13 @@ export async function ensureSeeded(targetDb: LecturePayrollDB = db): Promise<voi
       // Remove legacy seeded demo messages and demo correction notes if present
       await targetDb.messages.bulkDelete(['msg-1', 'msg-2', 'msg-3']);
       await targetDb.correctionNotes.bulkDelete(['cn-kh-1', 'cn-ra-1']);
+      // Update university name for existing local users
+      const existingUsers = await targetDb.users.toArray();
+      for (const u of existingUsers) {
+        if (u.university === 'جامعة بغداد') {
+          await targetDb.users.update(u.id, { university: 'جامعة النهرين' });
+        }
+      }
       return;
     }
 

@@ -221,7 +221,7 @@ export function AdminPortal({
           position: uPosition.trim(),
           department: currentUser.department || 'قسم علوم الحاسوب',
           college: currentUser.college || 'كلية العلوم',
-          university: currentUser.university || 'جامعة بغداد',
+          university: currentUser.university || 'جامعة النهرين',
           weeklyQuota: Math.max(0, Number(uQuota) || 0),
           active: true,
           lastSyncedAt: null,

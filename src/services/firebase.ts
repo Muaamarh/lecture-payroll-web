@@ -113,7 +113,7 @@ export async function signInWithGoogleFirebase(): Promise<GoogleSignInResult> {
       position: 'تدريسي',
       department: 'قسم علوم الحاسوب',
       college: 'كلية العلوم',
-      university: 'جامعة بغداد',
+      university: 'جامعة النهرين',
       weeklyQuota: 8,
       active: true,
       lastSyncedAt: now,
