@@ -456,7 +456,6 @@ export function App() {
           onExportExcel={() => void handleExportProfExcel(activeProfessor, activeSheet)}
           onImportExcelFile={(f) => void handleImportExcelFile(f, selectedMonth)}
           onBackupToDrive={() => void handleBackupToDrive(selectedMonth)}
-          onGoToSheet={() => setActiveScreen('sheet')}
         />
       )}
 

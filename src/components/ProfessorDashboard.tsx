@@ -37,7 +37,6 @@ interface ProfessorDashboardProps {
   onExportExcel: () => void;
   onImportExcelFile: (file: File) => void;
   onBackupToDrive: () => void;
-  onGoToSheet: () => void;
 }
 
 export function ProfessorDashboard({
@@ -53,7 +52,6 @@ export function ProfessorDashboard({
   onExportExcel,
   onImportExcelFile,
   onBackupToDrive,
-  onGoToSheet,
 }: ProfessorDashboardProps) {
   const excelInputRef = useRef<HTMLInputElement | null>(null);
   const calc = calculateMonth(sheet, {
@@ -400,14 +398,6 @@ export function ProfessorDashboard({
             >
               <CloudUpload className="w-4 h-4 shrink-0" />
               <span>نسخ احتياطي إلى Drive</span>
-            </button>
-            <button
-              type="button"
-              onClick={onGoToSheet}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-navy hover:bg-navy-deep text-white py-2.5 px-4 text-sm font-cairo font-bold transition"
-            >
-              <span>فتح استمارة {ARABIC_MONTHS[selectedMonth]}</span>
-              <ArrowLeft className="w-4 h-4" />
             </button>
           </section>
         </div>
