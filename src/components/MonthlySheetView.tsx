@@ -598,12 +598,12 @@ export function MonthlySheetView({
             </div>
           )}
 
-          {/* 8-Column Matrix Table with Sticky Right Row-Title Column */}
+          {/* 8-Column Matrix Table */}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-xs sm:text-sm border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-700">
-                  <th className="sticky right-0 z-10 bg-slate-50 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] py-3 px-3 text-right font-cairo font-bold w-48">
+                  <th className="bg-slate-50 border-l border-slate-200 py-3 px-3 text-right font-cairo font-bold w-48">
                     نوع المحاضرة / النشاط
                   </th>
                   {DAY_KEYS.map((dk) => {
@@ -628,7 +628,7 @@ export function MonthlySheetView({
               <tbody className="divide-y divide-slate-200">
                 {/* Row 1: Undergrad */}
                 <tr>
-                  <td className="sticky right-0 z-10 bg-white shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] py-3 px-3 font-cairo font-bold text-slate-800">
+                  <td className="bg-white border-l border-slate-200 py-3 px-3 font-cairo font-bold text-slate-800">
                     أولية / عملي + نظري
                   </td>
                   {DAY_KEYS.map((dk) => {
@@ -681,7 +681,7 @@ export function MonthlySheetView({
 
                 {/* Row 2: Masters */}
                 <tr>
-                  <td className="sticky right-0 z-10 bg-white shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] py-3 px-3 font-cairo font-bold text-slate-800">
+                  <td className="bg-white border-l border-slate-200 py-3 px-3 font-cairo font-bold text-slate-800">
                     <div className="flex items-center justify-between gap-2">
                       <span>ماجستير / نظري</span>
                       <button
@@ -753,7 +753,7 @@ export function MonthlySheetView({
 
                 {/* Row 3: PhD */}
                 <tr>
-                  <td className="sticky right-0 z-10 bg-white shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] py-3 px-3 font-cairo font-bold text-slate-800">
+                  <td className="bg-white border-l border-slate-200 py-3 px-3 font-cairo font-bold text-slate-800">
                     <div className="flex items-center justify-between gap-2">
                       <span>دكتوراه / نظري</span>
                       <button
@@ -825,7 +825,7 @@ export function MonthlySheetView({
 
                 {/* Row 4: Supervision & Committees */}
                 <tr className="bg-slate-50/60">
-                  <td className="sticky right-0 z-10 bg-slate-50 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.08)] py-3 px-3 font-cairo font-bold text-slate-800">
+                  <td className="bg-slate-50 border-l border-slate-200 py-3 px-3 font-cairo font-bold text-slate-800">
                     الإشراف واللجان
                   </td>
                   <td colSpan={5} className="py-2.5 px-3">
