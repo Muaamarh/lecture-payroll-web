@@ -14,6 +14,10 @@ let firebaseApp: FirebaseApp | null = null;
 let firebaseAuth: Auth | null = null;
 let activeDriveAccessToken: string | null = null;
 
+export function normalizeUserId(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 export function getGoogleDriveAccessToken(): string | null {
   return activeDriveAccessToken;
 }
@@ -93,20 +97,23 @@ export async function signInWithGoogleFirebase(): Promise<GoogleSignInResult> {
   const credential = await signInWithPopup(auth, provider);
   const oauthCred = GoogleAuthProvider.credentialFromResult(credential);
   activeDriveAccessToken = oauthCred?.accessToken ?? null;
-  const email = (credential.user.email || '').toLowerCase();
+  const email = normalizeUserId(credential.user.email || '');
+  if (!email) {
+    throw new Error('تعذر الحصول على البريد الإلكتروني من حساب Google.');
+  }
   const idToken = await credential.user.getIdToken();
 
   let localUser = (await db.users.toArray()).find(
-    (u) => u.email.toLowerCase() === email,
+    (u) => u.id === email || normalizeUserId(u.email) === email,
   );
 
   if (!localUser) {
-    // Create a local professor record if signing in with a new Google account
+    // Create a local professor record keyed by normalized email
     const now = new Date().toISOString();
     localUser = {
-      id: `prof-${credential.user.uid.slice(0, 8)}`,
+      id: email,
       firebaseUid: credential.user.uid,
-      email: credential.user.email || 'professor@uobaghdad.edu.iq',
+      email,
       fullName: credential.user.displayName || 'تدريسي جديد',
       role: 'PROFESSOR',
       academicTitle: 'أستاذ مساعد',
@@ -141,9 +148,11 @@ export async function signInWithLocalGoogleAccount(
   password: string,
 ): Promise<GoogleSignInResult> {
   await ensureSeeded();
-  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedEmail = normalizeUserId(email);
   const users = await db.users.toArray();
-  const matched = users.find((u) => u.email.toLowerCase() === normalizedEmail);
+  const matched = users.find(
+    (u) => u.id === normalizedEmail || normalizeUserId(u.email) === normalizedEmail,
+  );
 
   if (!matched) {
     throw new Error('البريد الإلكتروني غير مسجل في الحسابات الافتراضية المعتمدة.');

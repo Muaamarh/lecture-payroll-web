@@ -6,12 +6,18 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clock,
   Edit3,
   FileSpreadsheet,
+  Lock,
+  RotateCcw,
+  Save,
   Send,
+  Unlock,
 } from 'lucide-react';
 import {
   calculateMonth,
+  evaluateMonthlySheetLock,
   formatDateArabicShort,
   formatIQD,
   HOLIDAY_LABELS,
@@ -48,7 +54,10 @@ interface MonthlySheetViewProps {
   onUpdateSheet: (next: MonthlySheet) => void;
   onUpdateProfessorMeta: (patch: Partial<UserRecord>) => void;
   onToggleAutoDeductHolidays: (enabled: boolean) => void;
+  onSaveAndLock: () => void;
+  onUnlockForEdit: () => void;
   onSubmitForAudit: () => void;
+  onWithdrawSubmission: () => void;
   onExportExcel: () => void;
 }
 
@@ -65,7 +74,10 @@ export function MonthlySheetView({
   onUpdateSheet,
   onUpdateProfessorMeta,
   onToggleAutoDeductHolidays,
+  onSaveAndLock,
+  onUnlockForEdit,
   onSubmitForAudit,
+  onWithdrawSubmission,
   onExportExcel,
 }: MonthlySheetViewProps) {
   const [selectedWeekIndex, setSelectedWeekIndex] = useState<number>(() =>
@@ -74,7 +86,25 @@ export function MonthlySheetView({
   const [showProfileEdit, setShowProfileEdit] = useState(false);
   const [showAttachments, setShowAttachments] = useState(false);
   const [expandedPromoWeeks, setExpandedPromoWeeks] = useState<Record<number, boolean>>({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const autoDeduct = profile?.autoDeductHolidays ?? true;
+
+  useEffect(() => {
+    if (!sheet.submittedAt) return;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [sheet.submittedAt]);
+
+  const lockEval = evaluateMonthlySheetLock(sheet, auditStatus, nowMs);
+  const isLocked = lockEval.isInputLocked;
+  const totalGraceSec = Math.ceil(lockEval.graceRemainingMs / 1000);
+  const graceMins = String(Math.floor(totalGraceSec / 60)).padStart(2, '0');
+  const graceSecs = String(totalGraceSec % 60).padStart(2, '0');
+
+  useEffect(() => {
+    if (isLocked) setShowProfileEdit(false);
+  }, [isLocked]);
 
   const calc = calculateMonth(sheet, {
     weeklyQuota: professor.weeklyQuota,
@@ -107,6 +137,7 @@ export function MonthlySheetView({
     expandedPromoWeeks[activeWeek.weekIndex] ?? Boolean(activeWeek.promotionOverride?.enabled);
 
   const updateWeek = (weekIdx: number, updater: (w: WeekSheet) => WeekSheet) => {
+    if (isLocked) return;
     const nextWeeks = sheet.weeks.map((w, i) => (i === weekIdx ? updater(w) : w));
     onUpdateSheet({ ...sheet, weeks: nextWeeks });
   };
@@ -230,8 +261,9 @@ export function MonthlySheetView({
 
           <button
             type="button"
+            disabled={isLocked}
             onClick={() => setShowProfileEdit((v) => !v)}
-            className="no-print shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-cairo font-bold text-navy transition"
+            className="no-print shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-cairo font-bold text-navy transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Edit3 className="w-3.5 h-3.5" />
             <span>تعديل البيانات</span>
@@ -252,8 +284,9 @@ export function MonthlySheetView({
             type="button"
             role="switch"
             aria-checked={autoDeduct}
+            disabled={isLocked}
             onClick={() => onToggleAutoDeductHolidays(!autoDeduct)}
-            className={`no-print relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${
+            className={`no-print relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50 disabled:cursor-not-allowed ${
               autoDeduct ? 'bg-emerald' : 'bg-slate-300'
             }`}
           >
@@ -274,9 +307,10 @@ export function MonthlySheetView({
               </label>
               <input
                 type="text"
+                disabled={isLocked}
                 value={professor.fullName}
                 onChange={(e) => onUpdateProfessorMeta({ fullName: e.target.value })}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy focus:border-navy"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy focus:border-navy disabled:opacity-60 disabled:bg-slate-100"
               />
             </div>
 
@@ -285,13 +319,14 @@ export function MonthlySheetView({
                 اللقب العلمي
               </label>
               <select
+                disabled={isLocked}
                 value={professor.academicTitle}
                 onChange={(e) =>
                   onUpdateProfessorMeta({
                     academicTitle: e.target.value as AcademicTitle,
                   })
                 }
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy focus:border-navy"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy focus:border-navy disabled:opacity-60 disabled:bg-slate-100"
               >
                 {ACADEMIC_TITLES.map((t) => (
                   <option key={t} value={t}>
@@ -307,6 +342,7 @@ export function MonthlySheetView({
               </label>
               <input
                 type="number"
+                disabled={isLocked}
                 min={0}
                 max={24}
                 value={professor.weeklyQuota}
@@ -315,12 +351,102 @@ export function MonthlySheetView({
                     weeklyQuota: Math.max(0, Number(e.target.value) || 0),
                   })
                 }
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy tabular-nums focus:border-navy"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy tabular-nums focus:border-navy disabled:opacity-60 disabled:bg-slate-100"
               />
             </div>
           </div>
         )}
       </section>
+
+      {/* Save / Edit / Grace-Window Lock Action Bar */}
+      <div className="no-print space-y-2.5">
+        {lockEval.isCorrectionRequested && (
+          <div className="rounded-xl bg-danger-tint border border-danger/30 px-4 py-3 text-xs sm:text-sm font-cairo font-bold text-danger-deep flex items-center gap-2">
+            <Unlock className="w-4 h-4 shrink-0" />
+            <span>
+              طلب المدقق أو رئيس القسم تعديلاً على هذه الاستمارة — تم فتح القفل للتعديل وإعادة الاعتماد.
+            </span>
+          </div>
+        )}
+
+        {lockEval.canSaveLock && (
+          <div className="surface-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs sm:text-sm font-cairo font-bold text-slate-700 inline-flex items-center gap-2">
+              <Unlock className="w-4 h-4 text-emerald shrink-0" />
+              <span>الاستمارة مفتوحة للتعديل</span>
+            </span>
+            <button
+              type="button"
+              onClick={onSaveAndLock}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-navy hover:bg-navy-deep text-white px-5 py-2 text-xs sm:text-sm font-cairo font-bold transition"
+            >
+              <Save className="w-4 h-4" />
+              <span>حفظ</span>
+            </button>
+          </div>
+        )}
+
+        {lockEval.canUnlockEdit && (
+          <div className="surface-card px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-navy-tint/40 border-navy/15">
+            <span className="text-xs sm:text-sm font-cairo font-bold text-navy inline-flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0" />
+              <span>تم الحفظ وقفل التعديل</span>
+            </span>
+            <button
+              type="button"
+              onClick={onUnlockForEdit}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-navy/30 bg-white hover:bg-navy-tint text-navy px-5 py-2 text-xs sm:text-sm font-cairo font-bold transition"
+            >
+              <Unlock className="w-4 h-4" />
+              <span>تعديل</span>
+            </button>
+          </div>
+        )}
+
+        {lockEval.canWithdrawSubmission && (
+          <div className="rounded-xl bg-amber-tint border border-amber/40 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="text-xs sm:text-sm font-cairo font-bold text-amber-deep inline-flex flex-wrap items-center gap-2">
+                <Clock className="w-4 h-4 shrink-0" />
+                <span>تم الاعتماد — مهلة سحب الاعتماد:</span>
+                <span
+                  dir="ltr"
+                  className="inline-block rounded-lg bg-white border border-amber/40 px-2 py-0.5 tabular-nums font-extrabold text-amber-deep"
+                >
+                  {graceMins}:{graceSecs}
+                </span>
+              </p>
+              <p className="text-[11px] sm:text-xs text-slate-700">
+                لن تصل الاستمارة إلى المدقق المالي إلا بعد انتهاء مهلة الـ 30 دقيقة.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onWithdrawSubmission}
+              className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-4 py-2.5 text-xs sm:text-sm font-cairo font-bold transition"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>سحب الاعتماد والتعديل</span>
+            </button>
+          </div>
+        )}
+
+        {lockEval.mode === 'SUBMITTED_LOCKED' && (
+          <div className="rounded-xl bg-navy-tint border border-navy/20 px-4 py-3 text-xs sm:text-sm font-cairo font-bold text-navy flex items-center gap-2">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>
+              تم الاعتماد والإرسال للمدقق المالي — الاستمارة مقفلة ولا يمكن تعديلها إلا في حال فتح التعديل من المدقق أو رئيس القسم.
+            </span>
+          </div>
+        )}
+
+        {lockEval.mode === 'APPROVED_LOCKED' && (
+          <div className="rounded-xl bg-emerald-tint border border-emerald/30 px-4 py-3 text-xs sm:text-sm font-cairo font-bold text-emerald-deep flex items-center gap-2">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>تم التدقيق والاعتماد النهائي لهذا الشهر — الاستمارة مقفلة.</span>
+          </div>
+        )}
+      </div>
 
       {/* Single Active Week Card */}
       <div id="active-week-card" className="scroll-mt-20">
@@ -356,31 +482,34 @@ export function MonthlySheetView({
                 <span className="font-cairo font-bold">من</span>
                 <input
                   type="date"
+                  disabled={isLocked}
                   value={activeWeek.startDate}
                   onChange={(e) =>
                     updateWeek(activeIdx, (w) => ({ ...w, startDate: e.target.value }))
                   }
-                  className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm tabular-nums focus:border-navy"
+                  className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm tabular-nums focus:border-navy disabled:opacity-60 disabled:bg-slate-100"
                 />
               </label>
               <label className="inline-flex items-center gap-1.5">
                 <span className="font-cairo font-bold">إلى</span>
                 <input
                   type="date"
+                  disabled={isLocked}
                   value={activeWeek.endDate}
                   onChange={(e) =>
                     updateWeek(activeIdx, (w) => ({ ...w, endDate: e.target.value }))
                   }
-                  className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm tabular-nums focus:border-navy"
+                  className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm tabular-nums focus:border-navy disabled:opacity-60 disabled:bg-slate-100"
                 />
               </label>
             </div>
 
             {/* Row 3: Spring/Summer Break & Promotion Override Toggle */}
             <div className="no-print flex flex-wrap items-center gap-2 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs font-cairo font-bold rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sky-800 cursor-pointer">
+              <label className={`inline-flex items-center gap-2 text-xs font-cairo font-bold rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sky-800 ${isLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}>
                 <input
                   type="checkbox"
+                  disabled={isLocked}
                   checked={activeCalc.isSpringOrSummerBreak}
                   onChange={(e) =>
                     updateWeek(activeIdx, (w) => ({
@@ -388,7 +517,7 @@ export function MonthlySheetView({
                       springOrSummerBreak: e.target.checked,
                     }))
                   }
-                  className="h-4 w-4 rounded border-sky-300 text-navy"
+                  className="h-4 w-4 rounded border-sky-300 text-navy disabled:opacity-60"
                 />
                 <span>عطلة ربيعية / صيفية (النصاب = 0)</span>
               </label>
@@ -421,6 +550,7 @@ export function MonthlySheetView({
                 <label className="flex items-center gap-2 text-xs font-cairo font-bold text-slate-800 pb-1 sm:col-span-2 lg:col-span-4 cursor-pointer">
                   <input
                     type="checkbox"
+                    disabled={isLocked}
                     checked={Boolean(activeWeek.promotionOverride?.enabled)}
                     onChange={(e) => {
                       const checked = e.target.checked;
@@ -450,7 +580,7 @@ export function MonthlySheetView({
                     اللقب الفعلي
                   </label>
                   <select
-                    disabled={!activeWeek.promotionOverride?.enabled}
+                    disabled={isLocked || !activeWeek.promotionOverride?.enabled}
                     value={activeWeek.promotionOverride?.academicTitle ?? professor.academicTitle}
                     onChange={(e) => {
                       const nextTitle = e.target.value as AcademicTitle;
@@ -483,7 +613,7 @@ export function MonthlySheetView({
                   </label>
                   <input
                     type="number"
-                    disabled={!activeWeek.promotionOverride?.enabled}
+                    disabled={isLocked || !activeWeek.promotionOverride?.enabled}
                     value={activeWeek.promotionOverride?.undergradRate ?? baseRate.undergrad}
                     onChange={(e) =>
                       updateWeek(activeIdx, (w) => ({
@@ -505,7 +635,7 @@ export function MonthlySheetView({
                   </label>
                   <input
                     type="number"
-                    disabled={!activeWeek.promotionOverride?.enabled}
+                    disabled={isLocked || !activeWeek.promotionOverride?.enabled}
                     value={activeWeek.promotionOverride?.postgradRate ?? baseRate.postgrad}
                     onChange={(e) =>
                       updateWeek(activeIdx, (w) => ({
@@ -529,7 +659,7 @@ export function MonthlySheetView({
                     type="number"
                     min={0}
                     max={24}
-                    disabled={!activeWeek.promotionOverride?.enabled}
+                    disabled={isLocked || !activeWeek.promotionOverride?.enabled}
                     value={activeWeek.promotionOverride?.weeklyQuota ?? professor.weeklyQuota}
                     onChange={(e) =>
                       updateWeek(activeIdx, (w) => ({
@@ -551,7 +681,7 @@ export function MonthlySheetView({
                   </label>
                   <input
                     type="text"
-                    disabled={!activeWeek.promotionOverride?.enabled}
+                    disabled={isLocked || !activeWeek.promotionOverride?.enabled}
                     placeholder="مثال: رئيس قسم / مقرر قسم / تدريسي"
                     value={activeWeek.promotionOverride?.position ?? professor.position}
                     onChange={(e) =>
@@ -574,7 +704,7 @@ export function MonthlySheetView({
                   </label>
                   <input
                     type="text"
-                    disabled={!activeWeek.promotionOverride?.enabled}
+                    disabled={isLocked || !activeWeek.promotionOverride?.enabled}
                     placeholder="مثال: تغيير اللقب إلى أستاذ"
                     value={activeWeek.promotionOverride?.note ?? ''}
                     onChange={(e) =>
@@ -650,13 +780,14 @@ export function MonthlySheetView({
                         <input
                           type="number"
                           inputMode="decimal"
+                          disabled={isLocked}
                           min={0}
                           step="0.5"
                           value={activeWeek.undergrad[dk]}
                           onChange={(e) =>
                             handleHourChange(activeIdx, 'undergrad', dk, e.target.value)
                           }
-                          className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white"
+                          className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                         />
                       </td>
                     );
@@ -665,13 +796,14 @@ export function MonthlySheetView({
                     <input
                       type="number"
                       inputMode="decimal"
+                      disabled={isLocked}
                       min={0}
                       step="0.5"
                       value={activeWeek.undergrad.projects}
                       onChange={(e) =>
                         handleHourChange(activeIdx, 'undergrad', 'projects', e.target.value)
                       }
-                      className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white"
+                      className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                     />
                   </td>
                   <td className="py-3 px-2 text-center font-cairo font-extrabold text-base text-navy bg-slate-50 tabular-nums">
@@ -686,13 +818,14 @@ export function MonthlySheetView({
                       <span>ماجستير / نظري</span>
                       <button
                         type="button"
+                        disabled={isLocked}
                         onClick={() =>
                           updateWeek(activeIdx, (w) => ({
                             ...w,
                             mastersMultiplierEnabled: !w.mastersMultiplierEnabled,
                           }))
                         }
-                        className={`text-[11px] font-bold rounded-full px-2 py-0.5 border transition ${
+                        className={`text-[11px] font-bold rounded-full px-2 py-0.5 border transition disabled:opacity-60 disabled:cursor-not-allowed ${
                           activeWeek.mastersMultiplierEnabled
                             ? 'bg-navy text-white border-navy'
                             : 'bg-white text-slate-500 border-slate-300'
@@ -722,13 +855,14 @@ export function MonthlySheetView({
                         <input
                           type="number"
                           inputMode="decimal"
+                          disabled={isLocked}
                           min={0}
                           step="0.5"
                           value={activeWeek.masters[dk]}
                           onChange={(e) =>
                             handleHourChange(activeIdx, 'masters', dk, e.target.value)
                           }
-                          className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white"
+                          className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                         />
                       </td>
                     );
@@ -737,13 +871,14 @@ export function MonthlySheetView({
                     <input
                       type="number"
                       inputMode="decimal"
+                      disabled={isLocked}
                       min={0}
                       step="0.5"
                       value={activeWeek.masters.projects}
                       onChange={(e) =>
                         handleHourChange(activeIdx, 'masters', 'projects', e.target.value)
                       }
-                      className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white"
+                      className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                     />
                   </td>
                   <td className="py-3 px-2 text-center font-cairo font-extrabold text-base text-navy bg-slate-50 tabular-nums">
@@ -758,13 +893,14 @@ export function MonthlySheetView({
                       <span>دكتوراه / نظري</span>
                       <button
                         type="button"
+                        disabled={isLocked}
                         onClick={() =>
                           updateWeek(activeIdx, (w) => ({
                             ...w,
                             phdMultiplierEnabled: !w.phdMultiplierEnabled,
                           }))
                         }
-                        className={`text-[11px] font-bold rounded-full px-2 py-0.5 border transition ${
+                        className={`text-[11px] font-bold rounded-full px-2 py-0.5 border transition disabled:opacity-60 disabled:cursor-not-allowed ${
                           activeWeek.phdMultiplierEnabled
                             ? 'bg-navy text-white border-navy'
                             : 'bg-white text-slate-500 border-slate-300'
@@ -794,13 +930,14 @@ export function MonthlySheetView({
                         <input
                           type="number"
                           inputMode="decimal"
+                          disabled={isLocked}
                           min={0}
                           step="0.5"
                           value={activeWeek.phd[dk]}
                           onChange={(e) =>
                             handleHourChange(activeIdx, 'phd', dk, e.target.value)
                           }
-                          className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white"
+                          className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                         />
                       </td>
                     );
@@ -809,13 +946,14 @@ export function MonthlySheetView({
                     <input
                       type="number"
                       inputMode="decimal"
+                      disabled={isLocked}
                       min={0}
                       step="0.5"
                       value={activeWeek.phd.projects}
                       onChange={(e) =>
                         handleHourChange(activeIdx, 'phd', 'projects', e.target.value)
                       }
-                      className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white"
+                      className="w-16 h-10 text-center rounded-xl border border-slate-300 text-base tabular-nums focus:border-navy bg-white disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                     />
                   </td>
                   <td className="py-3 px-2 text-center font-cairo font-extrabold text-base text-navy bg-slate-50 tabular-nums">
@@ -835,13 +973,14 @@ export function MonthlySheetView({
                         <input
                           type="number"
                           inputMode="decimal"
+                          disabled={isLocked}
                           min={0}
                           step="0.5"
                           value={activeWeek.supervision.educational}
                           onChange={(e) =>
                             handleSupervisionChange(activeIdx, 'educational', e.target.value)
                           }
-                          className="w-16 h-10 text-center rounded-xl border border-slate-300 bg-white text-base tabular-nums focus:border-navy"
+                          className="w-16 h-10 text-center rounded-xl border border-slate-300 bg-white text-base tabular-nums focus:border-navy disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                         />
                       </label>
                       <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -849,13 +988,14 @@ export function MonthlySheetView({
                         <input
                           type="number"
                           inputMode="decimal"
+                          disabled={isLocked}
                           min={0}
                           step="0.5"
                           value={activeWeek.supervision.committees}
                           onChange={(e) =>
                             handleSupervisionChange(activeIdx, 'committees', e.target.value)
                           }
-                          className="w-16 h-10 text-center rounded-xl border border-slate-300 bg-white text-base tabular-nums focus:border-navy"
+                          className="w-16 h-10 text-center rounded-xl border border-slate-300 bg-white text-base tabular-nums focus:border-navy disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                         />
                       </label>
                       <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
@@ -863,13 +1003,14 @@ export function MonthlySheetView({
                         <input
                           type="number"
                           inputMode="decimal"
+                          disabled={isLocked}
                           min={0}
                           step="0.5"
                           value={activeWeek.supervision.other}
                           onChange={(e) =>
                             handleSupervisionChange(activeIdx, 'other', e.target.value)
                           }
-                          className="w-16 h-10 text-center rounded-xl border border-slate-300 bg-white text-base tabular-nums focus:border-navy"
+                          className="w-16 h-10 text-center rounded-xl border border-slate-300 bg-white text-base tabular-nums focus:border-navy disabled:opacity-60 disabled:bg-slate-100 disabled:cursor-not-allowed"
                         />
                       </label>
                     </div>
@@ -1071,14 +1212,34 @@ export function MonthlySheetView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onSubmitForAudit}
-          className="no-print shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white px-5 py-3 text-sm font-cairo font-bold transition"
-        >
-          <Send className="w-4 h-4" />
-          <span>اعتماد وإرسال للتدقيق المالي</span>
-        </button>
+        {lockEval.canSubmitForAudit ? (
+          <button
+            type="button"
+            onClick={onSubmitForAudit}
+            className="no-print shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white px-5 py-3 text-sm font-cairo font-bold transition"
+          >
+            <Send className="w-4 h-4" />
+            <span>اعتماد وإرسال للتدقيق المالي</span>
+          </button>
+        ) : lockEval.canWithdrawSubmission ? (
+          <button
+            type="button"
+            onClick={onWithdrawSubmission}
+            className="no-print shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white px-5 py-3 text-sm font-cairo font-bold transition tabular-nums"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>سحب الاعتماد ({graceMins}:{graceSecs})</span>
+          </button>
+        ) : (
+          <span className="no-print shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-white/15 border border-white/25 text-white px-5 py-3 text-sm font-cairo font-bold">
+            <Lock className="w-4 h-4" />
+            <span>
+              {lockEval.mode === 'APPROVED_LOCKED'
+                ? 'تم التدقيق والاعتماد'
+                : 'تم الإرسال للتدقيق المالي'}
+            </span>
+          </span>
+        )}
       </section>
 
       {/* Collapsible Official Attachments */}

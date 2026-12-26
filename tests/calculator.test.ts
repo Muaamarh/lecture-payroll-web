@@ -5,9 +5,13 @@ import {
   createEmptyMonthlySheet,
   DEFAULT_RATES,
   emptyDayHours,
+  evaluateMonthlySheetLock,
   isFinancialAuditLocked,
+  SUBMISSION_GRACE_MS,
 } from '../src/shared/calculator';
 import {
+  KHAMAEL_ID,
+  RANA_ID,
   SEED_HOLIDAYS,
   SEED_MONTHLY_SHEETS,
   SEED_PROFILES,
@@ -15,6 +19,7 @@ import {
   SEED_USERS,
 } from '../src/shared/demo-seed';
 import {
+  buildMultiProfessorWorkbook,
   buildProfessorMonthlyWorkbook,
   importProfessorMonthlyExcelBuffer,
 } from '../src/services/excelExporter';
@@ -37,8 +42,8 @@ function makeWeek(overrides: Partial<WeekSheet> = {}): WeekSheet {
 
 describe('Payroll Calculation Engine (محرك الحسابات)', () => {
   it('matches Dr. Khamael December 2026 Excel sheet exactly (1,200,000 IQD)', () => {
-    const khamael = SEED_USERS.find((u) => u.id === 'prof-khamael')!;
-    const decSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === 'prof-khamael:2026-12')!;
+    const khamael = SEED_USERS.find((u) => u.id === KHAMAEL_ID)!;
+    const decSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === `${KHAMAEL_ID}:2026-12`)!;
 
     const result = calculateMonth(decSheet, {
       weeklyQuota: khamael.weeklyQuota, // 4
@@ -66,8 +71,8 @@ describe('Payroll Calculation Engine (محرك الحسابات)', () => {
   });
 
   it('matches Dr. Khamael November 2026 mid-month promotion sheet (760,000 IQD)', () => {
-    const khamael = SEED_USERS.find((u) => u.id === 'prof-khamael')!;
-    const novSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === 'prof-khamael:2026-11')!;
+    const khamael = SEED_USERS.find((u) => u.id === KHAMAEL_ID)!;
+    const novSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === `${KHAMAEL_ID}:2026-11`)!;
 
     const result = calculateMonth(novSheet, {
       weeklyQuota: khamael.weeklyQuota,
@@ -198,9 +203,9 @@ describe('Payroll Calculation Engine (محرك الحسابات)', () => {
   });
 
   it('builds a valid RTL ExcelJS workbook matching official structure', async () => {
-    const khamael = SEED_USERS.find((u) => u.id === 'prof-khamael')!;
-    const profile = SEED_PROFILES.find((p) => p.userId === 'prof-khamael')!;
-    const decSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === 'prof-khamael:2026-12')!;
+    const khamael = SEED_USERS.find((u) => u.id === KHAMAEL_ID)!;
+    const profile = SEED_PROFILES.find((p) => p.userId === KHAMAEL_ID)!;
+    const decSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === `${KHAMAEL_ID}:2026-12`)!;
 
     const wb = buildProfessorMonthlyWorkbook(
       khamael,
@@ -217,7 +222,7 @@ describe('Payroll Calculation Engine (محرك الحسابات)', () => {
     expect(buffer.byteLength).toBeGreaterThan(2000);
 
     // Round-trip import from Excel buffer
-    const emptyTarget = createEmptyMonthlySheet('prof-khamael', 2026, 12);
+    const emptyTarget = createEmptyMonthlySheet(KHAMAEL_ID, 2026, 12);
     const imported = await importProfessorMonthlyExcelBuffer(
       buffer as ArrayBuffer,
       emptyTarget,
@@ -278,5 +283,138 @@ describe('Payroll Calculation Engine (محرك الحسابات)', () => {
     expect(result.effectiveQuota).toBe(0);
     expect(result.payableUndergrad).toBe(2);
     expect(result.payablePostgrad).toBe(8);
+  });
+});
+
+describe('Monthly sheet save/lock & 30-minute submission grace window', () => {
+  const baseMs = Date.parse('2026-12-26T12:00:00.000Z');
+  const submittedIso = new Date(baseMs).toISOString();
+
+  it('starts new draft in EDITING mode, unlocked and hidden from accountant', () => {
+    const draft = createEmptyMonthlySheet(RANA_ID, 2026, 12);
+    const ev = evaluateMonthlySheetLock(draft, undefined, baseMs);
+    expect(ev.mode).toBe('EDITING');
+    expect(ev.isInputLocked).toBe(false);
+    expect(ev.canSaveLock).toBe(true);
+    expect(ev.canUnlockEdit).toBe(false);
+    expect(ev.canSubmitForAudit).toBe(true);
+    expect(ev.canWithdrawSubmission).toBe(false);
+    expect(ev.visibleToAccountant).toBe(false);
+  });
+
+  it('locks inputs on Save (SAVED_LOCKED) while allowing Unlock Edit and staying hidden from accountant', () => {
+    const ev = evaluateMonthlySheetLock({ savedLocked: true, submittedAt: null }, undefined, baseMs);
+    expect(ev.mode).toBe('SAVED_LOCKED');
+    expect(ev.isInputLocked).toBe(true);
+    expect(ev.canUnlockEdit).toBe(true);
+    expect(ev.canSaveLock).toBe(false);
+    expect(ev.canSubmitForAudit).toBe(true);
+    expect(ev.visibleToAccountant).toBe(false);
+  });
+
+  it('keeps sheet hidden from accountant during 30-minute grace period and allows withdrawal', () => {
+    const at10Min = evaluateMonthlySheetLock(
+      { savedLocked: true, submittedAt: submittedIso },
+      { status: 'PENDING_REVIEW' },
+      baseMs + 10 * 60 * 1000,
+    );
+    expect(at10Min.mode).toBe('IN_GRACE_PERIOD');
+    expect(at10Min.isInputLocked).toBe(true);
+    expect(at10Min.canWithdrawSubmission).toBe(true);
+    expect(at10Min.visibleToAccountant).toBe(false);
+    expect(at10Min.graceRemainingMs).toBe(20 * 60 * 1000);
+
+    const at29Min = evaluateMonthlySheetLock(
+      { savedLocked: true, submittedAt: submittedIso },
+      { status: 'PENDING_REVIEW' },
+      baseMs + 29 * 60 * 1000,
+    );
+    expect(at29Min.mode).toBe('IN_GRACE_PERIOD');
+    expect(at29Min.canWithdrawSubmission).toBe(true);
+    expect(at29Min.visibleToAccountant).toBe(false);
+  });
+
+  it('locks permanently and becomes visible to accountant after 30 minutes', () => {
+    const at30Min = evaluateMonthlySheetLock(
+      { savedLocked: true, submittedAt: submittedIso },
+      { status: 'PENDING_REVIEW' },
+      baseMs + SUBMISSION_GRACE_MS,
+    );
+    expect(at30Min.mode).toBe('SUBMITTED_LOCKED');
+    expect(at30Min.isInputLocked).toBe(true);
+    expect(at30Min.canWithdrawSubmission).toBe(false);
+    expect(at30Min.visibleToAccountant).toBe(true);
+  });
+
+  it('returns to EDITING and hides from accountant after withdrawal', () => {
+    const withdrawn = evaluateMonthlySheetLock(
+      { savedLocked: false, submittedAt: null },
+      undefined,
+      baseMs + 5 * 60 * 1000,
+    );
+    expect(withdrawn.mode).toBe('EDITING');
+    expect(withdrawn.isInputLocked).toBe(false);
+    expect(withdrawn.canSubmitForAudit).toBe(true);
+    expect(withdrawn.visibleToAccountant).toBe(false);
+  });
+
+  it('unlocks for professor when accountant requests correction while remaining visible to accountant', () => {
+    const corr = evaluateMonthlySheetLock(
+      { savedLocked: false, submittedAt: null },
+      { status: 'CORRECTION_REQUIRED' },
+      baseMs + 60 * 60 * 1000,
+    );
+    expect(corr.mode).toBe('EDITING');
+    expect(corr.isInputLocked).toBe(false);
+    expect(corr.isCorrectionRequested).toBe(true);
+    expect(corr.canSubmitForAudit).toBe(true);
+    expect(corr.visibleToAccountant).toBe(true);
+  });
+});
+
+describe('Scoped multi-professor Excel export & self-only import', () => {
+  it('extracts ONLY the signed-in professor sheet from a multi-professor workbook and rejects other-owner files', async () => {
+    const khamael = SEED_USERS.find((u) => u.id === KHAMAEL_ID)!;
+    const khamaelProfile = SEED_PROFILES.find((p) => p.userId === KHAMAEL_ID)!;
+    const khamaelSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === `${KHAMAEL_ID}:2026-12`)!;
+
+    const rana = SEED_USERS.find((u) => u.id === RANA_ID)!;
+    const ranaProfile = SEED_PROFILES.find((p) => p.userId === RANA_ID)!;
+    const ranaSheet = SEED_MONTHLY_SHEETS.find((s) => s.id === `${RANA_ID}:2026-12`)!;
+
+    // Build multi-professor workbook
+    const multiWb = buildMultiProfessorWorkbook(
+      [
+        { user: khamael, profile: khamaelProfile, sheet: khamaelSheet, status: 'APPROVED' },
+        { user: rana, profile: ranaProfile, sheet: ranaSheet, status: 'PENDING_REVIEW' },
+      ],
+      2026,
+      12,
+      SEED_HOLIDAYS,
+      SEED_SETTINGS,
+    );
+    expect(multiWb.worksheets.length).toBe(3);
+    expect(multiWb.worksheets[0].name).toBe('كشف القسم المجمع');
+
+    const multiBuffer = (await multiWb.xlsx.writeBuffer()) as ArrayBuffer;
+    const ranaBase = createEmptyMonthlySheet(RANA_ID, 2026, 12);
+    const importedForRana = await importProfessorMonthlyExcelBuffer(multiBuffer, ranaBase, rana);
+
+    // Must match Rana's week 1 undergrad hours (sun: 4), NOT Khamael's (sun: 2)
+    expect(importedForRana.weeks[0].undergrad.sun).toBe(ranaSheet.weeks[0].undergrad.sun);
+    expect(importedForRana.weeks[0].undergrad.sun).not.toBe(khamaelSheet.weeks[0].undergrad.sun);
+
+    // Single-professor Khamael workbook must be REJECTED for Rana
+    const khamaelOnlyWb = buildProfessorMonthlyWorkbook(
+      khamael,
+      khamaelProfile,
+      khamaelSheet,
+      SEED_HOLIDAYS,
+      SEED_SETTINGS,
+    );
+    const khamaelBuffer = (await khamaelOnlyWb.xlsx.writeBuffer()) as ArrayBuffer;
+    await expect(
+      importProfessorMonthlyExcelBuffer(khamaelBuffer, ranaBase, rana),
+    ).rejects.toThrow('لا يحتوي على بياناتك الشخصية');
   });
 });

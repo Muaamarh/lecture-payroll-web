@@ -1,5 +1,11 @@
 import Dexie, { type Table } from 'dexie';
 import {
+  ACCOUNTANT_ID,
+  KHAMAEL_ID,
+  KHALID_ID,
+  LAITH_ID,
+  RANA_ID,
+  SARA_ID,
   SEED_AUDIT_STATUSES,
   SEED_CORRECTION_NOTES,
   SEED_HOLIDAYS,
@@ -67,40 +73,144 @@ export async function ensureSeeded(targetDb: LecturePayrollDB = db): Promise<voi
     const userCount = await targetDb.users.count();
     if (userCount > 0) {
       // Sync updated default role titles for existing local demo accounts
-      const acc = await targetDb.users.get('acc-main');
-      if (acc && acc.fullName.includes('أبو الحسابات')) {
-        await targetDb.users.update('acc-main', { fullName: 'المدقق المالي' });
-      }
-      const legacyAdmin = await targetDb.users.get('admin-main');
-      if (legacyAdmin) {
-        const khamael = await targetDb.users.get('prof-khamael');
-        if (khamael) {
-          await targetDb.users.update('prof-khamael', {
-            role: 'ADMIN',
-            position: 'رئيس قسم',
-            updatedAt: new Date().toISOString(),
-          });
-        }
-        await targetDb.users.delete('admin-main');
-        const cached = await targetDb.authCache.get('current');
-        if (cached && cached.userId === 'admin-main' && khamael) {
-          await targetDb.authCache.put({
-            ...cached,
-            userId: 'prof-khamael',
-            email: khamael.email,
-            fullName: khamael.fullName,
-            role: 'ADMIN',
-          });
-        }
-      }
       // Remove legacy seeded demo messages and demo correction notes if present
       await targetDb.messages.bulkDelete(['msg-1', 'msg-2', 'msg-3']);
       await targetDb.correctionNotes.bulkDelete(['cn-kh-1', 'cn-ra-1']);
-      // Update university name for existing local users
+
+      // Atomic migration: convert legacy IDs to normalized email-based IDs
+      const LEGACY_ID_MAP: Record<string, string> = {
+        'prof-khamael': KHAMAEL_ID,
+        'prof-rana': RANA_ID,
+        'prof-laith': LAITH_ID,
+        'prof-sara': SARA_ID,
+        'prof-khalid': KHALID_ID,
+        'acc-main': ACCOUNTANT_ID,
+        'admin-main': KHAMAEL_ID,
+      };
+      const mapLegacyId = (id: string) => LEGACY_ID_MAP[id] ?? id;
+
       const existingUsers = await targetDb.users.toArray();
-      for (const u of existingUsers) {
-        if (u.university === 'جامعة بغداد') {
-          await targetDb.users.update(u.id, { university: 'جامعة النهرين' });
+      const needsLegacyMigration = existingUsers.some((u) => u.id in LEGACY_ID_MAP);
+
+      if (needsLegacyMigration) {
+        await targetDb.transaction(
+          'rw',
+          [
+            targetDb.users,
+            targetDb.profiles,
+            targetDb.monthlySheets,
+            targetDb.auditStatuses,
+            targetDb.correctionNotes,
+            targetDb.messages,
+            targetDb.authCache,
+          ],
+          async () => {
+            const allUsers = await targetDb.users.toArray();
+            for (const u of allUsers) {
+              if (u.id === 'admin-main') {
+                await targetDb.users.delete('admin-main');
+                continue;
+              }
+              const newId = mapLegacyId(u.id);
+              const nextUser: UserRecord = {
+                ...u,
+                id: newId,
+                email: newId,
+                university: u.university === 'جامعة بغداد' ? 'جامعة النهرين' : u.university,
+                ...(newId === KHAMAEL_ID ? { role: 'ADMIN' as const, position: 'رئيس قسم' } : {}),
+                updatedAt: new Date().toISOString(),
+              };
+              if (newId !== u.id) {
+                await targetDb.users.delete(u.id);
+              }
+              await targetDb.users.put(nextUser);
+            }
+
+            const allProfiles = await targetDb.profiles.toArray();
+            for (const p of allProfiles) {
+              const newUserId = mapLegacyId(p.userId);
+              if (newUserId !== p.userId) {
+                await targetDb.profiles.delete(p.userId);
+                await targetDb.profiles.put({ ...p, userId: newUserId });
+              }
+            }
+
+            const allSheets = await targetDb.monthlySheets.toArray();
+            for (const s of allSheets) {
+              const newProfId = mapLegacyId(s.professorId);
+              const newSheetId = formatSheetId(newProfId, s.year, s.month);
+              if (newSheetId !== s.id || newProfId !== s.professorId) {
+                await targetDb.monthlySheets.delete(s.id);
+                await targetDb.monthlySheets.put({
+                  ...s,
+                  id: newSheetId,
+                  professorId: newProfId,
+                });
+              }
+            }
+
+            const allAudits = await targetDb.auditStatuses.toArray();
+            for (const a of allAudits) {
+              const newProfId = mapLegacyId(a.professorId);
+              const newById = mapLegacyId(a.updatedById);
+              const newAuditId = formatSheetId(newProfId, a.year, a.month);
+              if (newAuditId !== a.id || newProfId !== a.professorId || newById !== a.updatedById) {
+                await targetDb.auditStatuses.delete(a.id);
+                await targetDb.auditStatuses.put({
+                  ...a,
+                  id: newAuditId,
+                  professorId: newProfId,
+                  updatedById: newById,
+                });
+              }
+            }
+
+            const allNotes = await targetDb.correctionNotes.toArray();
+            for (const n of allNotes) {
+              const newProfId = mapLegacyId(n.professorId);
+              const newSenderId = mapLegacyId(n.senderId);
+              if (newProfId !== n.professorId || newSenderId !== n.senderId) {
+                await targetDb.correctionNotes.put({
+                  ...n,
+                  professorId: newProfId,
+                  senderId: newSenderId,
+                });
+              }
+            }
+
+            const allMsgs = await targetDb.messages.toArray();
+            for (const m of allMsgs) {
+              const newProfId = mapLegacyId(m.professorId);
+              const newSenderId = mapLegacyId(m.senderId);
+              if (newProfId !== m.professorId || newSenderId !== m.senderId) {
+                await targetDb.messages.put({
+                  ...m,
+                  professorId: newProfId,
+                  senderId: newSenderId,
+                });
+              }
+            }
+
+            const cached = await targetDb.authCache.get('current');
+            if (cached && cached.userId in LEGACY_ID_MAP) {
+              const newCachedId = mapLegacyId(cached.userId);
+              await targetDb.authCache.put({
+                ...cached,
+                userId: newCachedId,
+                email: newCachedId,
+                ...(cached.userId === 'admin-main'
+                  ? { fullName: 'أ.د. خمائل عباس خضير', role: 'ADMIN' as const }
+                  : {}),
+              });
+            }
+          },
+        );
+      } else {
+        // Update university name for existing local users
+        for (const u of existingUsers) {
+          if (u.university === 'جامعة بغداد') {
+            await targetDb.users.update(u.id, { university: 'جامعة النهرين' });
+          }
         }
       }
       return;
@@ -279,9 +389,17 @@ export async function saveAuditStatusLocal(
   return next;
 }
 
+export async function deleteAuditStatusLocal(
+  id: string,
+  targetDb: LecturePayrollDB = db,
+): Promise<void> {
+  await targetDb.auditStatuses.delete(id);
+}
+
 export async function exportBackupJson(
   exportedBy: string,
   targetDb: LecturePayrollDB = db,
+  scopeUserId?: string,
 ): Promise<LocalBackupFile> {
   const [users, profiles, monthlySheets, holidays, settings, correctionNotes, messages, auditStatuses] =
     await Promise.all([
@@ -295,21 +413,34 @@ export async function exportBackupJson(
       targetDb.auditStatuses.toArray(),
     ]);
 
+  const data = scopeUserId
+    ? {
+        users: users.filter((u) => u.id === scopeUserId),
+        profiles: profiles.filter((p) => p.userId === scopeUserId),
+        monthlySheets: monthlySheets.filter((s) => s.professorId === scopeUserId),
+        holidays,
+        settings,
+        correctionNotes: correctionNotes.filter((n) => n.professorId === scopeUserId),
+        messages: messages.filter((m) => m.professorId === scopeUserId),
+        auditStatuses: auditStatuses.filter((a) => a.professorId === scopeUserId),
+      }
+    : {
+        users,
+        profiles,
+        monthlySheets,
+        holidays,
+        settings,
+        correctionNotes,
+        messages,
+        auditStatuses,
+      };
+
   return {
     format: 'lectdb-json',
     version: 1,
     exportedAt: new Date().toISOString(),
     exportedBy,
-    data: {
-      users,
-      profiles,
-      monthlySheets,
-      holidays,
-      settings,
-      correctionNotes,
-      messages,
-      auditStatuses,
-    },
+    data,
   };
 }
 
@@ -331,6 +462,7 @@ export function triggerDownloadJsonBackup(backup: LocalBackupFile, filename?: st
 export async function importBackupJson(
   backup: LocalBackupFile,
   targetDb: LecturePayrollDB = db,
+  scopeUserId?: string,
 ): Promise<{ importedRecords: number }> {
   if (!backup || backup.format !== 'lectdb-json' || !backup.data) {
     throw new Error('صيغة ملف النسخة الاحتياطية غير صالحة. يجب اختيار ملف (.lectdb.json).');
@@ -338,6 +470,36 @@ export async function importBackupJson(
 
   const d = backup.data;
   let importedRecords = 0;
+
+  if (scopeUserId) {
+    await targetDb.transaction(
+      'rw',
+      [targetDb.profiles, targetDb.monthlySheets],
+      async () => {
+        if (Array.isArray(d.profiles)) {
+          const ownProfiles = d.profiles.filter((p) => p.userId === scopeUserId);
+          if (ownProfiles.length) {
+            await targetDb.profiles.bulkPut(ownProfiles);
+            importedRecords += ownProfiles.length;
+          }
+        }
+        if (Array.isArray(d.monthlySheets)) {
+          const ownSheets = d.monthlySheets
+            .filter((s) => s.professorId === scopeUserId)
+            .map((s) => ({
+              ...s,
+              professorId: scopeUserId,
+              id: formatSheetId(scopeUserId, s.year, s.month),
+            }));
+          if (ownSheets.length) {
+            await targetDb.monthlySheets.bulkPut(ownSheets);
+            importedRecords += ownSheets.length;
+          }
+        }
+      },
+    );
+    return { importedRecords };
+  }
 
   await targetDb.transaction(
     'rw',

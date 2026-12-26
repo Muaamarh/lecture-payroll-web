@@ -8,7 +8,13 @@ import {
   X,
 } from 'lucide-react';
 import { db, ensureSeeded } from '../db/localDb';
-import { DEFAULT_DEMO_PASSWORD, SEED_USERS } from '../shared/demo-seed';
+import {
+  ACCOUNTANT_ID,
+  DEFAULT_DEMO_PASSWORD,
+  KHAMAEL_ID,
+  RANA_ID,
+  SEED_USERS,
+} from '../shared/demo-seed';
 import type { UserRecord } from '../shared/types';
 import {
   isFirebaseConfigured,
@@ -45,7 +51,7 @@ function GoogleGlyph() {
   );
 }
 
-const DEMO_QUICK_IDS = ['prof-khamael', 'prof-rana', 'acc-main'] as const;
+const DEMO_QUICK_IDS = [KHAMAEL_ID, RANA_ID, ACCOUNTANT_ID] as const;
 
 export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const firebaseReady = isFirebaseConfigured();

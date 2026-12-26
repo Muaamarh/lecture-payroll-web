@@ -36,11 +36,18 @@ export const SEED_SETTINGS: SystemSettings = {
 
 export const SEED_HOLIDAYS: HolidayRecord[] = IRAQI_HOLIDAYS_2026;
 
+export const KHAMAEL_ID = 'khamael.abbas@nahrainuniv.edu.iq';
+export const RANA_ID = 'rana.ali@nahrainuniv.edu.iq';
+export const LAITH_ID = 'laith.kamel@nahrainuniv.edu.iq';
+export const SARA_ID = 'sara.fadhil@nahrainuniv.edu.iq';
+export const KHALID_ID = 'khalid.mahmood@nahrainuniv.edu.iq';
+export const ACCOUNTANT_ID = 'accountant@nahrainuniv.edu.iq';
+
 export const SEED_USERS: UserRecord[] = [
   {
-    id: 'prof-khamael',
+    id: KHAMAEL_ID,
     firebaseUid: null,
-    email: 'khamael.abbas@uobaghdad.edu.iq',
+    email: KHAMAEL_ID,
     fullName: 'أ.د. خمائل عباس خضير',
     role: 'ADMIN',
     academicTitle: 'أستاذ',
@@ -54,9 +61,9 @@ export const SEED_USERS: UserRecord[] = [
     updatedAt: TS,
   },
   {
-    id: 'prof-rana',
+    id: RANA_ID,
     firebaseUid: null,
-    email: 'rana.ali@uobaghdad.edu.iq',
+    email: RANA_ID,
     fullName: 'أ.م.د. رنا عبد الحسين علي',
     role: 'PROFESSOR',
     academicTitle: 'أستاذ مساعد',
@@ -70,9 +77,9 @@ export const SEED_USERS: UserRecord[] = [
     updatedAt: TS,
   },
   {
-    id: 'prof-laith',
+    id: LAITH_ID,
     firebaseUid: null,
-    email: 'laith.kamel@uobaghdad.edu.iq',
+    email: LAITH_ID,
     fullName: 'م.د. ليث محمد كامل',
     role: 'PROFESSOR',
     academicTitle: 'مدرس',
@@ -86,9 +93,9 @@ export const SEED_USERS: UserRecord[] = [
     updatedAt: TS,
   },
   {
-    id: 'prof-sara',
+    id: SARA_ID,
     firebaseUid: null,
-    email: 'sara.fadhil@uobaghdad.edu.iq',
+    email: SARA_ID,
     fullName: 'أ.م.د. سارة عادل فاضل',
     role: 'PROFESSOR',
     academicTitle: 'أستاذ مساعد',
@@ -102,9 +109,9 @@ export const SEED_USERS: UserRecord[] = [
     updatedAt: TS,
   },
   {
-    id: 'prof-khalid',
+    id: KHALID_ID,
     firebaseUid: null,
-    email: 'khalid.mahmood@uobaghdad.edu.iq',
+    email: KHALID_ID,
     fullName: 'م. خالد وليد محمود',
     role: 'PROFESSOR',
     academicTitle: 'مدرس مساعد',
@@ -118,9 +125,9 @@ export const SEED_USERS: UserRecord[] = [
     updatedAt: TS,
   },
   {
-    id: 'acc-main',
+    id: ACCOUNTANT_ID,
     firebaseUid: null,
-    email: 'accountant@uobaghdad.edu.iq',
+    email: ACCOUNTANT_ID,
     fullName: 'المدقق المالي',
     role: 'ACCOUNTANT',
     academicTitle: 'مدرس',
@@ -137,7 +144,7 @@ export const SEED_USERS: UserRecord[] = [
 
 export const SEED_PROFILES: ProfessorProfile[] = [
   {
-    userId: 'prof-khamael',
+    userId: KHAMAEL_ID,
     departmentHeadName: 'أ.د. خمائل عباس خضير',
     autoDeductHolidays: true,
     schedule: [
@@ -195,7 +202,7 @@ export const SEED_PROFILES: ProfessorProfile[] = [
     updatedAt: TS,
   },
   {
-    userId: 'prof-rana',
+    userId: RANA_ID,
     departmentHeadName: 'أ.د. خمائل عباس خضير',
     autoDeductHolidays: true,
     schedule: [
@@ -227,7 +234,7 @@ export const SEED_PROFILES: ProfessorProfile[] = [
     updatedAt: TS,
   },
   {
-    userId: 'prof-laith',
+    userId: LAITH_ID,
     departmentHeadName: 'أ.د. خمائل عباس خضير',
     autoDeductHolidays: true,
     schedule: [
@@ -248,7 +255,7 @@ export const SEED_PROFILES: ProfessorProfile[] = [
     updatedAt: TS,
   },
   {
-    userId: 'prof-sara',
+    userId: SARA_ID,
     departmentHeadName: 'أ.د. خمائل عباس خضير',
     autoDeductHolidays: true,
     schedule: [
@@ -269,7 +276,7 @@ export const SEED_PROFILES: ProfessorProfile[] = [
     updatedAt: TS,
   },
   {
-    userId: 'prof-khalid',
+    userId: KHALID_ID,
     departmentHeadName: 'أ.د. خمائل عباس خضير',
     autoDeductHolidays: true,
     schedule: [
@@ -341,8 +348,8 @@ function buildKhamaelDec2026Sheet(): MonthlySheet {
   };
 
   return {
-    id: formatSheetId('prof-khamael', 2026, 12),
-    professorId: 'prof-khamael',
+    id: formatSheetId(KHAMAEL_ID, 2026, 12),
+    professorId: KHAMAEL_ID,
     year: 2026,
     month: 12,
     weeks,
@@ -394,8 +401,8 @@ function buildKhamaelNov2026PromotionSheet(): MonthlySheet {
   };
 
   return {
-    id: formatSheetId('prof-khamael', 2026, 11),
-    professorId: 'prof-khamael',
+    id: formatSheetId(KHAMAEL_ID, 2026, 11),
+    professorId: KHAMAEL_ID,
     year: 2026,
     month: 11,
     weeks,
@@ -464,8 +471,8 @@ function buildKhamaelJan2026Sheet(): MonthlySheet {
     },
   };
   return {
-    id: formatSheetId('prof-khamael', 2026, 1),
-    professorId: 'prof-khamael',
+    id: formatSheetId(KHAMAEL_ID, 2026, 1),
+    professorId: KHAMAEL_ID,
     year: 2026,
     month: 1,
     weeks,
@@ -524,10 +531,10 @@ export const SEED_MONTHLY_SHEETS: MonthlySheet[] = [
   buildKhamaelDec2026Sheet(),
   buildKhamaelNov2026PromotionSheet(),
   buildKhamaelJan2026Sheet(),
-  buildSimpleDecSheet('prof-rana', 4, 2, 2, 2, 2, 2),
-  buildSimpleDecSheet('prof-laith', 4, 4, 2, 2, 0, 2),
-  buildSimpleDecSheet('prof-sara', 2, 4, 4, 2, 2, 2),
-  buildSimpleDecSheet('prof-khalid', 4, 4, 4, 0, 0, 0),
+  buildSimpleDecSheet(RANA_ID, 4, 2, 2, 2, 2, 2),
+  buildSimpleDecSheet(LAITH_ID, 4, 4, 2, 2, 0, 2),
+  buildSimpleDecSheet(SARA_ID, 2, 4, 4, 2, 2, 2),
+  buildSimpleDecSheet(KHALID_ID, 4, 4, 4, 0, 0, 0),
 ];
 
 export const SEED_CORRECTION_NOTES: CorrectionNote[] = [];
@@ -536,56 +543,56 @@ export const SEED_MESSAGES: ChatMessage[] = [];
 
 export const SEED_AUDIT_STATUSES: AuditStatusRecord[] = [
   {
-    id: formatSheetId('prof-khamael', 2026, 12),
-    professorId: 'prof-khamael',
+    id: formatSheetId(KHAMAEL_ID, 2026, 12),
+    professorId: KHAMAEL_ID,
     year: 2026,
     month: 12,
     status: 'APPROVED',
-    updatedById: 'acc-main',
+    updatedById: ACCOUNTANT_ID,
     updatedByName: 'المدقق المالي',
     note: 'تم التدقيق والمطابقة الكاملة مع جدول الدروس الأسبوعي',
     updatedAt: '2026-12-24T09:40:00.000Z',
   },
   {
-    id: formatSheetId('prof-rana', 2026, 12),
-    professorId: 'prof-rana',
+    id: formatSheetId(RANA_ID, 2026, 12),
+    professorId: RANA_ID,
     year: 2026,
     month: 12,
     status: 'CORRECTION_REQUIRED',
-    updatedById: 'acc-main',
+    updatedById: ACCOUNTANT_ID,
     updatedByName: 'المدقق المالي',
     note: 'بانتظار تحديث أسماء طلبة الماجستير',
     updatedAt: '2026-12-24T09:31:00.000Z',
   },
   {
-    id: formatSheetId('prof-laith', 2026, 12),
-    professorId: 'prof-laith',
+    id: formatSheetId(LAITH_ID, 2026, 12),
+    professorId: LAITH_ID,
     year: 2026,
     month: 12,
     status: 'PENDING_REVIEW',
-    updatedById: 'acc-main',
+    updatedById: ACCOUNTANT_ID,
     updatedByName: 'المدقق المالي',
     note: '',
     updatedAt: TS,
   },
   {
-    id: formatSheetId('prof-sara', 2026, 12),
-    professorId: 'prof-sara',
+    id: formatSheetId(SARA_ID, 2026, 12),
+    professorId: SARA_ID,
     year: 2026,
     month: 12,
     status: 'APPROVED',
-    updatedById: 'acc-main',
+    updatedById: ACCOUNTANT_ID,
     updatedByName: 'المدقق المالي',
     note: 'جاهز للصرف',
     updatedAt: TS,
   },
   {
-    id: formatSheetId('prof-khalid', 2026, 12),
-    professorId: 'prof-khalid',
+    id: formatSheetId(KHALID_ID, 2026, 12),
+    professorId: KHALID_ID,
     year: 2026,
     month: 12,
     status: 'PENDING_REVIEW',
-    updatedById: 'acc-main',
+    updatedById: ACCOUNTANT_ID,
     updatedByName: 'المدقق المالي',
     note: '',
     updatedAt: TS,

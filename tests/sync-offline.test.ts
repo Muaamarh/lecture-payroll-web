@@ -9,6 +9,7 @@ import {
   saveMonthlySheetLocal,
 } from '../src/db/localDb';
 import { OFFLINE_CALM_MESSAGE, runHybridSync } from '../src/services/syncService';
+import { ACCOUNTANT_ID, KHAMAEL_ID, RANA_ID } from '../src/shared/demo-seed';
 
 describe('Offline-First Sync & Backup (Dexie + طابور المزامنة)', () => {
   let testDb: LecturePayrollDB;
@@ -19,8 +20,8 @@ describe('Offline-First Sync & Backup (Dexie + طابور المزامنة)', ()
   });
 
   it('saves locally while offline and returns calm Arabic message on sync attempt', async () => {
-    const prof = (await testDb.users.get('prof-khamael'))!;
-    const sheet = (await testDb.monthlySheets.get('prof-khamael:2026-12'))!;
+    const prof = (await testDb.users.get(KHAMAEL_ID))!;
+    const sheet = (await testDb.monthlySheets.get(`${KHAMAEL_ID}:2026-12`))!;
 
     await saveMonthlySheetLocal(
       { ...sheet, weeks: [...sheet.weeks] },
@@ -42,16 +43,16 @@ describe('Offline-First Sync & Backup (Dexie + طابور المزامنة)', ()
   });
 
   it('stamps deliveredAt (✓✓) and updates lastSyncedAt when professor syncs online', async () => {
-    const prof = (await testDb.users.get('prof-rana'))!;
+    const prof = (await testDb.users.get(RANA_ID))!;
     const now = new Date().toISOString();
     await saveCorrectionNoteLocal(
       {
         id: 'cn-ra-sync-test',
-        professorId: 'prof-rana',
+        professorId: RANA_ID,
         year: 2026,
         month: 12,
         weekIndex: 2,
-        senderId: 'acc-main',
+        senderId: ACCOUNTANT_ID,
         senderName: 'المدقق المالي',
         senderRole: 'ACCOUNTANT',
         content: 'ملاحظة اختبار المزامنة',
@@ -66,7 +67,7 @@ describe('Offline-First Sync & Backup (Dexie + طابور المزامنة)', ()
 
     const pendingBefore = await testDb.correctionNotes
       .where('professorId')
-      .equals('prof-rana')
+      .equals(RANA_ID)
       .and((n) => !n.deliveredAt)
       .count();
     expect(pendingBefore).toBe(1);
@@ -84,7 +85,7 @@ describe('Offline-First Sync & Backup (Dexie + طابور المزامنة)', ()
     const updatedNote = await testDb.correctionNotes.get('cn-ra-sync-test');
     expect(updatedNote?.deliveredAt).toBeTruthy();
 
-    const updatedProf = await testDb.users.get('prof-rana');
+    const updatedProf = await testDb.users.get(RANA_ID);
     expect(updatedProf?.lastSyncedAt).toBe(res.lastSyncedAt);
   });
 
@@ -93,11 +94,11 @@ describe('Offline-First Sync & Backup (Dexie + طابور المزامنة)', ()
     await saveCorrectionNoteLocal(
       {
         id: 'cn-backup-test',
-        professorId: 'prof-khamael',
+        professorId: KHAMAEL_ID,
         year: 2026,
         month: 12,
         weekIndex: 2,
-        senderId: 'acc-main',
+        senderId: ACCOUNTANT_ID,
         senderName: 'أبو الحسابات',
         senderRole: 'ACCOUNTANT',
         content: 'ملاحظة اختبار النسخ الاحتياطي',
@@ -119,5 +120,23 @@ describe('Offline-First Sync & Backup (Dexie + طابور المزامنة)', ()
 
     const restoredNote = await restoreDb.correctionNotes.get('cn-backup-test');
     expect(restoredNote?.content).toBe('ملاحظة اختبار النسخ الاحتياطي');
+  });
+
+  it('scopes JSON backup export and import strictly to the signed-in professor when scopeUserId is set', async () => {
+    const ranaBackup = await exportBackupJson(RANA_ID, testDb, RANA_ID);
+    expect(ranaBackup.data.users.map((u) => u.id)).toEqual([RANA_ID]);
+    expect(ranaBackup.data.profiles.every((p) => p.userId === RANA_ID)).toBe(true);
+    expect(ranaBackup.data.monthlySheets.every((s) => s.professorId === RANA_ID)).toBe(true);
+
+    // Import full multi-user backup scoped to Rana only
+    const fullBackup = await exportBackupJson(KHAMAEL_ID, testDb);
+    const isolatedDb = new LecturePayrollDB(`isolated-${Math.random().toString(36).slice(2)}`);
+    await importBackupJson(fullBackup, isolatedDb, RANA_ID);
+
+    const restoredUsers = await isolatedDb.users.toArray();
+    const restoredSheets = await isolatedDb.monthlySheets.toArray();
+    expect(restoredUsers).toHaveLength(0);
+    expect(restoredSheets.length).toBeGreaterThan(0);
+    expect(restoredSheets.every((s) => s.professorId === RANA_ID)).toBe(true);
   });
 });

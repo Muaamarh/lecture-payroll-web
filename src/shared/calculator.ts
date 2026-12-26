@@ -1,5 +1,6 @@
 import {
   type AcademicTitle,
+  type AuditStatusRecord,
   DAY_KEYS,
   type DayHours,
   type DayKey,
@@ -309,7 +310,123 @@ export function createEmptyMonthlySheet(
     year,
     month,
     weeks: generateMonthWeeks(year, month),
+    savedLocked: false,
+    submittedAt: null,
     updatedAt: new Date().toISOString(),
+  };
+}
+
+export const SUBMISSION_GRACE_MS = 30 * 60 * 1000;
+
+export type MonthlySheetLockMode =
+  | 'EDITING'
+  | 'SAVED_LOCKED'
+  | 'IN_GRACE_PERIOD'
+  | 'SUBMITTED_LOCKED'
+  | 'APPROVED_LOCKED';
+
+export interface MonthlySheetLockEvaluation {
+  mode: MonthlySheetLockMode;
+  isInputLocked: boolean;
+  canSaveLock: boolean;
+  canUnlockEdit: boolean;
+  canSubmitForAudit: boolean;
+  canWithdrawSubmission: boolean;
+  graceRemainingMs: number;
+  visibleToAccountant: boolean;
+  isCorrectionRequested: boolean;
+}
+
+export function evaluateMonthlySheetLock(
+  sheet: Pick<MonthlySheet, 'savedLocked' | 'submittedAt'>,
+  auditStatus: Pick<AuditStatusRecord, 'status'> | undefined,
+  nowMs: number = Date.now(),
+): MonthlySheetLockEvaluation {
+  if (auditStatus?.status === 'APPROVED') {
+    return {
+      mode: 'APPROVED_LOCKED',
+      isInputLocked: true,
+      canSaveLock: false,
+      canUnlockEdit: false,
+      canSubmitForAudit: false,
+      canWithdrawSubmission: false,
+      graceRemainingMs: 0,
+      visibleToAccountant: true,
+      isCorrectionRequested: false,
+    };
+  }
+
+  if (auditStatus?.status === 'CORRECTION_REQUIRED') {
+    const saved = Boolean(sheet.savedLocked);
+    return {
+      mode: saved ? 'SAVED_LOCKED' : 'EDITING',
+      isInputLocked: saved,
+      canSaveLock: !saved,
+      canUnlockEdit: saved,
+      canSubmitForAudit: true,
+      canWithdrawSubmission: false,
+      graceRemainingMs: 0,
+      visibleToAccountant: true,
+      isCorrectionRequested: true,
+    };
+  }
+
+  if (sheet.submittedAt) {
+    const submittedMs = Date.parse(sheet.submittedAt);
+    if (!Number.isNaN(submittedMs)) {
+      const elapsed = nowMs - submittedMs;
+      if (elapsed < SUBMISSION_GRACE_MS) {
+        return {
+          mode: 'IN_GRACE_PERIOD',
+          isInputLocked: true,
+          canSaveLock: false,
+          canUnlockEdit: false,
+          canSubmitForAudit: false,
+          canWithdrawSubmission: true,
+          graceRemainingMs: Math.max(0, SUBMISSION_GRACE_MS - elapsed),
+          visibleToAccountant: false,
+          isCorrectionRequested: false,
+        };
+      }
+      return {
+        mode: 'SUBMITTED_LOCKED',
+        isInputLocked: true,
+        canSaveLock: false,
+        canUnlockEdit: false,
+        canSubmitForAudit: false,
+        canWithdrawSubmission: false,
+        graceRemainingMs: 0,
+        visibleToAccountant: true,
+        isCorrectionRequested: false,
+      };
+    }
+  }
+
+  if (auditStatus?.status === 'PENDING_REVIEW' && sheet.submittedAt === undefined) {
+    return {
+      mode: 'SUBMITTED_LOCKED',
+      isInputLocked: true,
+      canSaveLock: false,
+      canUnlockEdit: false,
+      canSubmitForAudit: false,
+      canWithdrawSubmission: false,
+      graceRemainingMs: 0,
+      visibleToAccountant: true,
+      isCorrectionRequested: false,
+    };
+  }
+
+  const saved = Boolean(sheet.savedLocked);
+  return {
+    mode: saved ? 'SAVED_LOCKED' : 'EDITING',
+    isInputLocked: saved,
+    canSaveLock: !saved,
+    canUnlockEdit: saved,
+    canSubmitForAudit: true,
+    canWithdrawSubmission: false,
+    graceRemainingMs: 0,
+    visibleToAccountant: false,
+    isCorrectionRequested: false,
   };
 }
 

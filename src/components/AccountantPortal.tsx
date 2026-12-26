@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Clock,
   FileSpreadsheet,
@@ -7,6 +7,7 @@ import {
 import {
   calculateMonth,
   createEmptyMonthlySheet,
+  evaluateMonthlySheetLock,
   formatDateArabicShort,
   formatIQD,
   formatSheetId,
@@ -62,6 +63,12 @@ export function AccountantPortal({
   const [selectedMonth, setSelectedMonth] = useState(12);
   const [noteWeek, setNoteWeek] = useState(1);
   const [correctionText, setCorrectionText] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
 
   const professor =
     professors.find((p) => p.id === selectedProfId) ?? professors[0];
@@ -92,6 +99,7 @@ export function AccountantPortal({
   const currentStatus = auditRecord?.status ?? 'PENDING_REVIEW';
   const statusMeta = getAuditStatusMeta(currentStatus);
   const lockState = isFinancialAuditLocked(settings);
+  const sheetLock = evaluateMonthlySheetLock(sheet, auditRecord, nowMs);
 
   const handleSendNote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,8 +175,9 @@ export function AccountantPortal({
 
             <button
               type="button"
+              disabled={!sheetLock.visibleToAccountant}
               onClick={() => onExportProfessorExcel(professor, sheet)}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-emerald/30 bg-emerald-tint hover:bg-emerald-100 text-emerald-deep px-3.5 py-2.5 text-xs font-cairo font-bold"
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-emerald/30 bg-emerald-tint hover:bg-emerald-100 text-emerald-deep px-3.5 py-2.5 text-xs font-cairo font-bold disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <FileSpreadsheet className="w-4 h-4" />
               <span>تصدير Excel</span>
@@ -180,6 +189,21 @@ export function AccountantPortal({
       {/* Main Two-Column Audit Grid (mirrors IMG_0277 layout) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {/* Right: Completely Locked Audit Sheet */}
+        {!sheetLock.visibleToAccountant ? (
+          <section className="xl:col-span-7 surface-card p-8 text-center flex flex-col items-center justify-center gap-3 min-h-[280px]">
+            <div className="w-12 h-12 rounded-2xl bg-navy-tint text-navy flex items-center justify-center">
+              <Clock className="w-6 h-6" />
+            </div>
+            <h2 className="font-cairo font-extrabold text-base text-navy">
+              لم تصل استمارة هذا الشهر للتدقيق بعد
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 max-w-md leading-relaxed">
+              لم يكتمل اعتماد وإرسال استمارة {professor.fullName} لشهر{' '}
+              {ARABIC_MONTHS[selectedMonth]} {year} بعد، وستظهر هنا تلقائياً فور
+              انتهاء مهلة المراجعة ووصولها.
+            </p>
+          </section>
+        ) : (
         <section className="xl:col-span-7 surface-card p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
             <div>
@@ -267,7 +291,7 @@ export function AccountantPortal({
               {(
                 [
                   { status: 'PENDING_REVIEW', label: 'قيد المراجعة' },
-                  { status: 'CORRECTION_REQUIRED', label: 'مطلوب تعديل' },
+                  { status: 'CORRECTION_REQUIRED', label: 'مطلوب تعديل (فتح للتدريسي)' },
                   { status: 'APPROVED', label: 'تم التدقيق والاعتماد' },
                 ] as const
               ).map((item) => {
@@ -297,6 +321,7 @@ export function AccountantPortal({
             </div>
           </div>
         </section>
+        )}
 
         {/* Left: Chat & Official Correction Note Composer */}
         <section className="no-print xl:col-span-5 space-y-4">
@@ -327,20 +352,22 @@ export function AccountantPortal({
 
               <textarea
                 rows={3}
-                disabled={lockState.locked}
+                disabled={lockState.locked || !sheetLock.visibleToAccountant}
                 value={correctionText}
                 onChange={(e) => setCorrectionText(e.target.value)}
                 placeholder={
                   lockState.locked
                     ? 'تم قفل إرسال التعديلات من قبل رئيس القسم.'
-                    : 'مثال: يرجى مراجعة عطلة يوم الخميس في الأسبوع الرابع وتأكيد ساعات التعويض.'
+                    : !sheetLock.visibleToAccountant
+                      ? 'بانتظار وصول الاستمارة من التدريسي.'
+                      : 'مثال: يرجى مراجعة عطلة يوم الخميس في الأسبوع الرابع وتأكيد ساعات التعويض.'
                 }
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm resize-none focus:border-navy disabled:bg-slate-100"
               />
 
               <button
                 type="submit"
-                disabled={lockState.locked}
+                disabled={lockState.locked || !sheetLock.visibleToAccountant}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-navy hover:bg-navy-deep text-white py-2.5 text-sm font-cairo font-bold transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Send className="w-4 h-4" />

@@ -157,11 +157,12 @@ export async function handleRequest(
     }
   }
 
-  // Lookup user & authoritative role from D1
+  // Lookup user & authoritative role from D1 (supporting normalized email as ID)
+  const emailId = verified.email.trim().toLowerCase();
   const userRow = await env.DB.prepare(
-    'SELECT * FROM users WHERE firebase_uid = ? OR LOWER(email) = LOWER(?) LIMIT 1',
+    'SELECT * FROM users WHERE id = ? OR firebase_uid = ? OR LOWER(email) = LOWER(?) LIMIT 1',
   )
-    .bind(verified.uid, verified.email)
+    .bind(emailId, verified.uid, emailId)
     .first<DbUserRow>();
 
   if (!userRow || userRow.active !== 1) {
@@ -226,9 +227,24 @@ export async function handleRequest(
 
       if (hasItems(body.monthlySheets)) {
         for (const s of body.monthlySheets) {
-          if (s.professorId !== userRow.id) {
+          const canonicalId = `${userRow.id}:${s.year}-${String(s.month).padStart(2, '0')}`;
+          if (s.professorId !== userRow.id || (s.id && s.id !== canonicalId)) {
             return jsonResponse(
-              { error: 'HTTP 403 Forbidden: لا يمكن تعديل استمارة تدريسي آخر.' },
+              { error: 'HTTP 403 Forbidden: لا يمكن تعديل أو انتحال معرف استمارة تدريسي آخر.' },
+              403,
+            );
+          }
+          const existingAudit = await env.DB.prepare(
+            'SELECT status FROM audit_statuses WHERE id = ? LIMIT 1',
+          )
+            .bind(canonicalId)
+            .first<{ status: string }>();
+          if (existingAudit?.status === 'APPROVED') {
+            return jsonResponse(
+              {
+                error:
+                  'HTTP 403 Forbidden: الاستمارة معتمدة نهائياً ولا يمكن تعديلها إلا بعد فتح التعديل من المدقق.',
+              },
               403,
             );
           }
@@ -254,6 +270,36 @@ export async function handleRequest(
           if (m.professorId !== userRow.id) {
             return jsonResponse(
               { error: 'HTTP 403 Forbidden: لا يمكن إرسال رسالة ضمن محادثة تدريسي آخر.' },
+              403,
+            );
+          }
+        }
+      }
+    }
+
+    if (userRow.role === 'ADMIN') {
+      if (hasItems(body.profiles)) {
+        for (const p of body.profiles) {
+          if (p.userId !== userRow.id) {
+            return jsonResponse(
+              {
+                error:
+                  'HTTP 403 Forbidden: لا يملك رئيس القسم أو الأدمن صلاحية تعديل جدول أو بيانات تدريسي آخر — يحق للتدريسي فقط تعديل بياناته.',
+              },
+              403,
+            );
+          }
+        }
+      }
+      if (hasItems(body.monthlySheets)) {
+        for (const s of body.monthlySheets) {
+          const canonicalId = `${userRow.id}:${s.year}-${String(s.month).padStart(2, '0')}`;
+          if (s.professorId !== userRow.id || (s.id && s.id !== canonicalId)) {
+            return jsonResponse(
+              {
+                error:
+                  'HTTP 403 Forbidden: لا يملك رئيس القسم أو الأدمن صلاحية تعديل ساعات أو انتحال استمارة تدريسي آخر — يمكن فتح التعديل فقط ليعدّل التدريسي بنفسه.',
+              },
               403,
             );
           }
@@ -300,20 +346,22 @@ export async function handleRequest(
            ON CONFLICT(user_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at
            WHERE excluded.updated_at >= professor_profiles.updated_at`,
         )
-          .bind(p.userId, JSON.stringify(p), p.updatedAt ?? now)
+          .bind(userRow.id, JSON.stringify({ ...p, userId: userRow.id }), p.updatedAt ?? now)
           .run();
       }
     }
 
     if ((userRow.role === 'PROFESSOR' || userRow.role === 'ADMIN') && hasItems(body.monthlySheets)) {
       for (const s of body.monthlySheets) {
+        const canonicalId = `${userRow.id}:${s.year}-${String(s.month).padStart(2, '0')}`;
+        const safeSheet = { ...s, id: canonicalId, professorId: userRow.id };
         await env.DB.prepare(
           `INSERT INTO monthly_sheets (id, professor_id, year, month, data_json, updated_at)
            VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at
            WHERE excluded.updated_at >= monthly_sheets.updated_at`,
         )
-          .bind(s.id, s.professorId, s.year, s.month, JSON.stringify(s), s.updatedAt ?? now)
+          .bind(canonicalId, userRow.id, s.year, s.month, JSON.stringify(safeSheet), s.updatedAt ?? now)
           .run();
       }
     }
@@ -504,11 +552,36 @@ export async function handleRequest(
             .bind(since)
             .all<Record<string, unknown>>();
 
+    const rawSheets = sheetsRes.results.map((r) => JSON.parse(r.data_json) as Record<string, unknown>);
+    const visibleSheets =
+      userRow.role === 'ACCOUNTANT'
+        ? (
+            await Promise.all(
+              rawSheets.map(async (sheet) => {
+                const submittedAt = typeof sheet.submittedAt === 'string' ? sheet.submittedAt : null;
+                if (submittedAt) {
+                  const elapsed = Date.now() - Date.parse(submittedAt);
+                  return elapsed >= 30 * 60 * 1000 ? sheet : null;
+                }
+                const st = await env.DB.prepare(
+                  'SELECT status FROM audit_statuses WHERE id = ? LIMIT 1',
+                )
+                  .bind(String(sheet.id || ''))
+                  .first<{ status: string }>();
+                if (st?.status === 'APPROVED' || st?.status === 'CORRECTION_REQUIRED') {
+                  return sheet;
+                }
+                return null;
+              }),
+            )
+          ).filter((s): s is Record<string, unknown> => s !== null)
+        : rawSheets;
+
     return jsonResponse({
       serverTime: now,
       stampedDelivered,
       users: usersRes.results.map(mapUserRow),
-      monthlySheets: sheetsRes.results.map((r) => JSON.parse(r.data_json)),
+      monthlySheets: visibleSheets,
       correctionNotes: notesRes.results.map((n) => ({
         id: n.id,
         professorId: n.professor_id,
@@ -555,6 +628,8 @@ export async function handleRequest(
 
     if (request.method === 'POST' || request.method === 'PUT') {
       const u = (await request.json()) as Record<string, unknown>;
+      const normEmail = String(u.email ?? '').trim().toLowerCase();
+      const targetId = String(u.id || normEmail);
       await env.DB.prepare(
         `INSERT INTO users (id, firebase_uid, email, full_name, role, academic_title, position, department, college, university, weekly_quota, active, last_synced_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -564,9 +639,9 @@ export async function handleRequest(
            weekly_quota=excluded.weekly_quota, active=excluded.active, updated_at=excluded.updated_at`,
       )
         .bind(
-          u.id,
+          targetId,
           u.firebaseUid ?? null,
-          u.email,
+          normEmail,
           u.fullName,
           u.role,
           u.academicTitle,
@@ -580,7 +655,7 @@ export async function handleRequest(
           now,
         )
         .run();
-      return jsonResponse({ ok: true, id: u.id });
+      return jsonResponse({ ok: true, id: targetId });
     }
 
     if (request.method === 'DELETE') {

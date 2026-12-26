@@ -9,6 +9,7 @@ import {
   Search,
   Send,
   Trash2,
+  Unlock,
   Users,
   X,
 } from 'lucide-react';
@@ -43,6 +44,7 @@ import {
   getRoleLabel,
   matchesSmartSearch,
 } from '../utils/format';
+import { KHAMAEL_ID } from '../shared/demo-seed';
 import type { DepartmentExportRow } from '../services/excelExporter';
 import { CorrectionNotesLog } from './CorrectionNotesLog';
 
@@ -65,6 +67,7 @@ interface AdminPortalProps {
   onSaveSettings: (settings: SystemSettings) => void;
   onSendCorrectionNote: (professorId: string, month: number, weekIndex: number, content: string) => void;
   onSendBroadcastNote: (professorIds: string[], month: number, weekIndex: number, content: string) => void;
+  onUnlockProfessorSheet: (professorId: string, month: number) => void;
   onUpdateCorrectionNote: (note: CorrectionNote, newContent: string) => void;
   onDeleteCorrectionNote: (note: CorrectionNote) => void;
   onExportDepartmentExcel: (rows: DepartmentExportRow[], month: number) => void;
@@ -87,6 +90,7 @@ export function AdminPortal({
   onSaveSettings,
   onSendCorrectionNote,
   onSendBroadcastNote,
+  onUnlockProfessorSheet,
   onUpdateCorrectionNote,
   onDeleteCorrectionNote,
   onExportDepartmentExcel,
@@ -122,8 +126,8 @@ export function AdminPortal({
   const professors = users
     .filter((u) => u.role === 'PROFESSOR' || u.role === 'ADMIN')
     .sort((a, b) => {
-      if (a.id === 'prof-khamael') return -1;
-      if (b.id === 'prof-khamael') return 1;
+      if (a.id === KHAMAEL_ID) return -1;
+      if (b.id === KHAMAEL_ID) return 1;
       return a.fullName.localeCompare(b.fullName, 'ar');
     });
 
@@ -416,11 +420,26 @@ export function AdminPortal({
                           {formatDateTimeArabic(row.lastSyncedAt)}
                         </td>
                         <td className="py-3 px-3 text-center">
-                          <span
-                            className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${st.bgClass} ${st.textClass} ${st.borderClass}`}
-                          >
-                            {st.label}
-                          </span>
+                          <div className="flex flex-col items-center gap-1">
+                            <span
+                              className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${st.bgClass} ${st.textClass} ${st.borderClass}`}
+                            >
+                              {st.label}
+                            </span>
+                            {row.professor.id !== currentUser.id &&
+                              row.status !== 'CORRECTION_REQUIRED' && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUnlockProfessorSheet(row.professor.id, selectedMonth)
+                                  }
+                                  className="inline-flex items-center gap-1 text-[10px] font-cairo font-bold text-navy hover:underline whitespace-nowrap"
+                                >
+                                  <Unlock className="w-3 h-3" />
+                                  <span>فتح التعديل</span>
+                                </button>
+                              )}
+                          </div>
                         </td>
                       </tr>
                     );

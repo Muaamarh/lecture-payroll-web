@@ -86,6 +86,7 @@ function createMockEnv() {
   ]);
 
   const notes = new Map<string, MockNote>();
+  const sheets = new Map<string, { id: string; professor_id: string; data_json: string; updated_at: string }>();
 
   const db: D1DatabaseLike = {
     prepare(sql: string): D1PreparedStatementLike {
@@ -96,13 +97,22 @@ function createMockEnv() {
           return stmt;
         },
         async first<T>() {
-          if (sql.includes('FROM users WHERE firebase_uid')) {
-            const [uid, email] = args as [string, string];
+          if (sql.includes('FROM users WHERE')) {
+            const [idOrUid, uid, email] = args.length >= 3
+              ? (args as [string, string, string])
+              : ([args[0], args[0], args[1]] as [string, string, string]);
             for (const u of users.values()) {
-              if (u.firebase_uid === uid || u.email.toLowerCase() === email.toLowerCase()) {
+              if (
+                u.id === idOrUid ||
+                u.firebase_uid === uid ||
+                u.email.toLowerCase() === String(email).toLowerCase()
+              ) {
                 return u as unknown as T;
               }
             }
+            return null;
+          }
+          if (sql.includes('FROM audit_statuses WHERE id = ?')) {
             return null;
           }
           return null;
@@ -114,6 +124,17 @@ function createMockEnv() {
           }
           if (sql.includes('FROM users')) {
             return { results: Array.from(users.values()) as unknown as T[] };
+          }
+          if (sql.includes('FROM monthly_sheets WHERE professor_id = ?')) {
+            const profId = String(args[0]);
+            const rows = Array.from(sheets.values())
+              .filter((s) => s.professor_id === profId)
+              .map((s) => ({ data_json: s.data_json }));
+            return { results: rows as unknown as T[] };
+          }
+          if (sql.includes('FROM monthly_sheets')) {
+            const rows = Array.from(sheets.values()).map((s) => ({ data_json: s.data_json }));
+            return { results: rows as unknown as T[] };
           }
           if (sql.includes('FROM correction_notes WHERE professor_id = ?')) {
             const profId = String(args[0]);
@@ -199,7 +220,7 @@ function createMockEnv() {
     FIREBASE_PROJECT_ID: 'demo-project',
   };
 
-  return { env, users, notes };
+  return { env, users, notes, sheets };
 }
 
 describe('Cloudflare Worker RBAC & Delivery Receipts', () => {
@@ -348,5 +369,86 @@ describe('Cloudflare Worker RBAC & Delivery Receipts', () => {
       { authOverride: { uid: 'uid-admin-1', email: 'admin@uobaghdad.edu.iq' } },
     );
     expect(adminRes.status).toBe(200);
+  });
+
+  it('rejects ADMIN modifying another professor sheet or profile with HTTP 403', async () => {
+    const { env } = createMockEnv();
+    const auth = { uid: 'uid-admin-1', email: 'admin@uobaghdad.edu.iq' };
+
+    const otherSheetReq = new Request('https://api.test/api/sync/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        monthlySheets: [{ id: 'prof-1:2026-12', professorId: 'prof-1', year: 2026, month: 12 }],
+      }),
+    });
+    expect((await handleRequest(otherSheetReq, env, { authOverride: auth })).status).toBe(403);
+
+    const otherProfileReq = new Request('https://api.test/api/sync/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        profiles: [{ userId: 'prof-1', schedule: [] }],
+      }),
+    });
+    expect((await handleRequest(otherProfileReq, env, { authOverride: auth })).status).toBe(403);
+  });
+
+  it('rejects sheet ID spoofing with HTTP 403', async () => {
+    const { env } = createMockEnv();
+    const auth = { uid: 'uid-prof-1', email: 'khamael.abbas@uobaghdad.edu.iq' };
+
+    const spoofReq = new Request('https://api.test/api/sync/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        monthlySheets: [
+          { id: 'prof-2:2026-12', professorId: 'prof-1', year: 2026, month: 12 },
+        ],
+      }),
+    });
+    expect((await handleRequest(spoofReq, env, { authOverride: auth })).status).toBe(403);
+  });
+
+  it('hides sheets within 30-minute grace window from ACCOUNTANT on pull', async () => {
+    const { env, sheets } = createMockEnv();
+    const now = Date.now();
+    const recentSheet = {
+      id: 'prof-1:2026-12',
+      professorId: 'prof-1',
+      year: 2026,
+      month: 12,
+      submittedAt: new Date(now - 5 * 60 * 1000).toISOString(),
+    };
+    const readySheet = {
+      id: 'prof-1:2026-11',
+      professorId: 'prof-1',
+      year: 2026,
+      month: 11,
+      submittedAt: new Date(now - 40 * 60 * 1000).toISOString(),
+    };
+    sheets.set(recentSheet.id, {
+      id: recentSheet.id,
+      professor_id: 'prof-1',
+      data_json: JSON.stringify(recentSheet),
+      updated_at: new Date(now).toISOString(),
+    });
+    sheets.set(readySheet.id, {
+      id: readySheet.id,
+      professor_id: 'prof-1',
+      data_json: JSON.stringify(readySheet),
+      updated_at: new Date(now).toISOString(),
+    });
+
+    const pullRes = await handleRequest(
+      new Request('https://api.test/api/sync/pull?since=1970-01-01T00:00:00.000Z'),
+      env,
+      { authOverride: { uid: 'uid-acc-1', email: 'accountant@uobaghdad.edu.iq' } },
+    );
+    expect(pullRes.status).toBe(200);
+    const data = (await pullRes.json()) as { monthlySheets: Array<{ id: string }> };
+    const ids = data.monthlySheets.map((s) => s.id);
+    expect(ids).not.toContain('prof-1:2026-12');
+    expect(ids).toContain('prof-1:2026-11');
   });
 });

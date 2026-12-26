@@ -147,6 +147,8 @@ export interface MonthlySheet {
   year: number;
   month: number; // 1..12
   weeks: WeekSheet[];
+  savedLocked?: boolean;
+  submittedAt?: string | null;
   updatedAt: string;
 }
 

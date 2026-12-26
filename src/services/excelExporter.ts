@@ -16,7 +16,11 @@ import {
   type SystemSettings,
   type UserRecord,
 } from '../shared/types';
-import { getAuditStatusMeta, getStudyLevelLabel } from '../utils/format';
+import {
+  getAuditStatusMeta,
+  getStudyLevelLabel,
+  normalizeArabicSearch,
+} from '../utils/format';
 import type { AuditStatus } from '../shared/types';
 
 const NAVY_HEX = 'FF1E3A5F';
@@ -40,22 +44,33 @@ function styleHeaderCell(cell: ExcelJS.Cell, bg = NAVY_HEX, fg = 'FFFFFFFF') {
   cell.border = thinBorder;
 }
 
-/**
- * ينشئ مصنف Excel (.xlsx) مطابق تماماً لاستمارة احتساب أجور المحاضرات الإضافية الرسمية.
- */
-export function buildProfessorMonthlyWorkbook(
+function sanitizeWorksheetName(wb: ExcelJS.Workbook, rawName: string): string {
+  const cleaned = rawName.replace(/[\\/*?:[\]]/g, ' ').replace(/\s+/g, ' ').trim() || 'تدريسي';
+  const base = cleaned.slice(0, 31);
+  if (!wb.getWorksheet(base)) return base;
+  let counter = 2;
+  while (counter < 999) {
+    const suffix = ` (${counter})`;
+    const candidate = `${base.slice(0, 31 - suffix.length)}${suffix}`;
+    if (!wb.getWorksheet(candidate)) return candidate;
+    counter += 1;
+  }
+  return `${base.slice(0, 26)}-${Date.now().toString().slice(-4)}`;
+}
+
+function appendProfessorSheetToWorkbook(
+  wb: ExcelJS.Workbook,
+  rawSheetName: string,
   user: UserRecord,
   profile: ProfessorProfile | undefined,
   sheet: MonthlySheet,
   holidays: HolidayRecord[],
   settings: SystemSettings,
-): ExcelJS.Workbook {
-  const wb = new ExcelJS.Workbook();
-  wb.creator = 'نظام احتساب أجور المحاضرات الإضافية';
-  wb.created = new Date();
-
+  includeExtraScheduleSheet = true,
+): ExcelJS.Worksheet {
   const monthLabel = `${ARABIC_MONTHS[sheet.month] || sheet.month} ${sheet.year}`;
-  const ws = wb.addWorksheet(`${ARABIC_MONTHS[sheet.month] || sheet.month}`, {
+  const sheetName = sanitizeWorksheetName(wb, rawSheetName);
+  const ws = wb.addWorksheet(sheetName, {
     views: [{ rightToLeft: true }],
     pageSetup: {
       paperSize: 9, // A4
@@ -65,6 +80,10 @@ export function buildProfessorMonthlyWorkbook(
       fitToHeight: 0,
     },
   });
+
+  // Store canonical email-based owner ID in a hidden column for safe self-only import verification
+  ws.getColumn(10).hidden = true;
+  ws.getCell('J3').value = user.id.trim().toLowerCase();
 
   ws.columns = [
     { width: 28 }, // A
@@ -554,8 +573,8 @@ export function buildProfessorMonthlyWorkbook(
     c.alignment = { horizontal: 'center', vertical: 'middle' };
   }
 
-  // Extra schedule detail sheet for clarity
-  if (profile?.schedule.length) {
+  // Extra schedule detail sheet for clarity (single-professor exports only)
+  if (includeExtraScheduleSheet && profile?.schedule.length) {
     const wsSched = wb.addWorksheet('تفاصيل الجدول', { views: [{ rightToLeft: true }] });
     wsSched.columns = [
       { header: 'اليوم', width: 14 },
@@ -580,6 +599,31 @@ export function buildProfessorMonthlyWorkbook(
     });
   }
 
+  return ws;
+}
+
+/**
+ * ينشئ مصنف Excel (.xlsx) مطابق تماماً لاستمارة احتساب أجور المحاضرات الإضافية الرسمية.
+ */
+export function buildProfessorMonthlyWorkbook(
+  user: UserRecord,
+  profile: ProfessorProfile | undefined,
+  sheet: MonthlySheet,
+  holidays: HolidayRecord[],
+  settings: SystemSettings,
+): ExcelJS.Workbook {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'نظام احتساب أجور المحاضرات الإضافية';
+  wb.created = new Date();
+  appendProfessorSheetToWorkbook(
+    wb,
+    `${ARABIC_MONTHS[sheet.month] || sheet.month}`,
+    user,
+    profile,
+    sheet,
+    holidays,
+    settings,
+  );
   return wb;
 }
 
@@ -626,14 +670,59 @@ export async function buildProfessorMonthlyExcelBlob(
 
 /**
  * يستورد بيانات استمارة شهرية من ملف Excel (.xlsx) مطابق للنموذج الرسمي.
+ * عند تمرير expectedUser يتم التحقق من هوية المالك واستيراد ورقة ذلك التدريسي فقط.
  */
 export async function importProfessorMonthlyExcelBuffer(
   arrayBuffer: ArrayBuffer,
   baseSheet: MonthlySheet,
+  expectedUser?: Pick<UserRecord, 'id' | 'email' | 'fullName'>,
 ): Promise<MonthlySheet> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(arrayBuffer);
-  const ws = wb.worksheets[0];
+  const candidateSheets = wb.worksheets.filter(
+    (sheet) => sheet.name !== 'كشف القسم المجمع' && sheet.name !== 'تفاصيل الجدول',
+  );
+  if (candidateSheets.length === 0) {
+    throw new Error('ملف الإكسل فارغ ولا يحتوي على أوراق عمل.');
+  }
+
+  let ws: ExcelJS.Worksheet | undefined = candidateSheets[0];
+
+  if (expectedUser) {
+    const expectedId = expectedUser.id.trim().toLowerCase();
+    const expectedEmail = expectedUser.email.trim().toLowerCase();
+    const expectedName = normalizeArabicSearch(expectedUser.fullName);
+
+    let hasExplicitOwner = false;
+    let matchedById: ExcelJS.Worksheet | undefined;
+    let matchedByName: ExcelJS.Worksheet | undefined;
+
+    for (const candidate of candidateSheets) {
+      const ownerId = String(candidate.getCell('J3').value ?? '').trim().toLowerCase();
+      const nameCell = normalizeArabicSearch(String(candidate.getCell('B3').value ?? ''));
+      if (ownerId || nameCell) {
+        hasExplicitOwner = true;
+      }
+      if (ownerId && (ownerId === expectedId || ownerId === expectedEmail)) {
+        matchedById = candidate;
+        break;
+      }
+      if (!matchedByName && nameCell && expectedName && nameCell === expectedName) {
+        matchedByName = candidate;
+      }
+    }
+
+    if (matchedById) {
+      ws = matchedById;
+    } else if (matchedByName) {
+      ws = matchedByName;
+    } else if (hasExplicitOwner) {
+      throw new Error(
+        'هذا الملف لا يحتوي على بياناتك الشخصية — يُسمح لكل تدريسي باستيراد بياناته ومعلوماته فقط.',
+      );
+    }
+  }
+
   if (!ws) {
     throw new Error('ملف الإكسل فارغ ولا يحتوي على أوراق عمل.');
   }
@@ -802,6 +891,148 @@ export async function exportDepartmentConsolidatedExcel(
   const a = document.createElement('a');
   a.href = url;
   a.download = `كشف_القسم_${year}-${String(month).padStart(2, '0')}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export interface MultiProfessorExportItem {
+  user: UserRecord;
+  profile: ProfessorProfile | undefined;
+  sheet: MonthlySheet;
+  status: AuditStatus;
+}
+
+/**
+ * ينشئ مصنف Excel شاملاً لبيانات التدريسيين المحددين (ورقة ملخص مجمع + ورقة مفصلة لكل تدريسي).
+ */
+export function buildMultiProfessorWorkbook(
+  items: MultiProfessorExportItem[],
+  year: number,
+  month: number,
+  holidays: HolidayRecord[],
+  settings: SystemSettings,
+): ExcelJS.Workbook {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'نظام احتساب أجور المحاضرات الإضافية';
+  wb.created = new Date();
+
+  const monthLabel = `${ARABIC_MONTHS[month] || month} ${year}`;
+  const summaryWs = wb.addWorksheet('كشف القسم المجمع', {
+    views: [{ rightToLeft: true }],
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1 },
+  });
+
+  summaryWs.columns = [
+    { width: 6 },
+    { width: 28 },
+    { width: 16 },
+    { width: 18 },
+    { width: 14 },
+    { width: 14 },
+    { width: 14 },
+    { width: 18 },
+    { width: 20 },
+  ];
+
+  summaryWs.mergeCells('A1:I1');
+  summaryWs.getCell('A1').value = `كشف مستحقات أجور المحاضرات الإضافية للقسم — ${monthLabel} — العام الدراسي ${settings.academicYear}`;
+  styleHeaderCell(summaryWs.getCell('A1'));
+  summaryWs.getRow(1).height = 28;
+
+  const headers = [
+    'ت',
+    'اسم التدريسي',
+    'اللقب العلمي',
+    'المنصب',
+    'ساعات أولية',
+    'ساعات عليا',
+    'أيام العطل',
+    'المبلغ المستحق (د.ع)',
+    'حالة التدقيق',
+  ];
+  headers.forEach((h, i) => {
+    summaryWs.getCell(2, i + 1).value = h;
+    styleHeaderCell(summaryWs.getCell(2, i + 1), NAVY_TINT_HEX, NAVY_HEX);
+  });
+
+  let r = 3;
+  items.forEach((item, idx) => {
+    const calc = calculateMonth(item.sheet, {
+      weeklyQuota: item.user.weeklyQuota,
+      academicTitle: item.user.academicTitle,
+      rates: settings.rates,
+      holidays,
+      autoDeductHolidays: item.profile?.autoDeductHolidays ?? true,
+    });
+    summaryWs.getCell(r, 1).value = idx + 1;
+    summaryWs.getCell(r, 2).value = item.user.fullName;
+    summaryWs.getCell(r, 3).value = item.user.academicTitle;
+    summaryWs.getCell(r, 4).value = item.user.position;
+    summaryWs.getCell(r, 5).value = calc.totalPayableUndergrad;
+    summaryWs.getCell(r, 6).value = calc.totalPayablePostgrad;
+    summaryWs.getCell(r, 7).value = calc.totalDeductedHolidayDays;
+    summaryWs.getCell(r, 8).value = calc.grandTotal;
+    summaryWs.getCell(r, 8).numFmt = '#,##0';
+    summaryWs.getCell(r, 9).value = getAuditStatusMeta(item.status).label;
+    for (let c = 1; c <= 9; c++) {
+      const cell = summaryWs.getCell(r, c);
+      cell.border = thinBorder;
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+    r++;
+  });
+
+  const lastData = r - 1;
+  summaryWs.mergeCells(r, 1, r, 4);
+  summaryWs.getCell(r, 1).value = 'المجموع الإجمالي للتدريسيين المحددين';
+  summaryWs.getCell(r, 5).value = lastData >= 3 ? { formula: `SUM(E3:E${lastData})` } : 0;
+  summaryWs.getCell(r, 6).value = lastData >= 3 ? { formula: `SUM(F3:F${lastData})` } : 0;
+  summaryWs.getCell(r, 7).value = lastData >= 3 ? { formula: `SUM(G3:G${lastData})` } : 0;
+  summaryWs.getCell(r, 8).value = lastData >= 3 ? { formula: `SUM(H3:H${lastData})` } : 0;
+  summaryWs.getCell(r, 8).numFmt = '#,##0';
+  summaryWs.getCell(r, 9).value = `${items.length} تدريسي`;
+  for (let c = 1; c <= 9; c++) {
+    const cell = summaryWs.getCell(r, c);
+    cell.border = thinBorder;
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: EMERALD_TINT_HEX } };
+    cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: EMERALD_HEX } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+  }
+
+  for (const item of items) {
+    appendProfessorSheetToWorkbook(
+      wb,
+      item.user.fullName,
+      item.user,
+      item.profile,
+      item.sheet,
+      holidays,
+      settings,
+      false,
+    );
+  }
+
+  return wb;
+}
+
+export async function exportSelectedProfessorsExcel(
+  items: MultiProfessorExportItem[],
+  year: number,
+  month: number,
+  holidays: HolidayRecord[],
+  settings: SystemSettings,
+): Promise<void> {
+  const wb = buildMultiProfessorWorkbook(items, year, month, holidays, settings);
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `بيانات_التدريسيين_${year}-${String(month).padStart(2, '0')}.xlsx`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   db,
+  deleteAuditStatusLocal,
   deleteCorrectionNoteLocal,
   deleteHolidayLocal,
   ensureSeeded,
@@ -15,9 +16,10 @@ import {
 } from './db/localDb';
 import {
   createEmptyMonthlySheet,
+  evaluateMonthlySheetLock,
   formatSheetId,
 } from './shared/calculator';
-import { DEFAULT_MONTH, DEFAULT_YEAR, SEED_SETTINGS } from './shared/demo-seed';
+import { DEFAULT_MONTH, DEFAULT_YEAR, KHAMAEL_ID, SEED_SETTINGS } from './shared/demo-seed';
 import {
   ARABIC_MONTHS,
   type AppScreen,
@@ -43,6 +45,7 @@ import {
 import {
   exportDepartmentConsolidatedExcel,
   exportProfessorMonthlyExcel,
+  exportSelectedProfessorsExcel,
   importProfessorMonthlyExcelBuffer,
   type DepartmentExportRow,
 } from './services/excelExporter';
@@ -192,8 +195,8 @@ export function App() {
   const professors = users
     .filter((u) => u.role === 'PROFESSOR' || u.role === 'ADMIN')
     .sort((a, b) => {
-      if (a.id === 'prof-khamael') return -1;
-      if (b.id === 'prof-khamael') return 1;
+      if (a.id === KHAMAEL_ID) return -1;
+      if (b.id === KHAMAEL_ID) return 1;
       return a.fullName.localeCompare(b.fullName, 'ar');
     });
   const activeProfessor: UserRecord =
@@ -241,13 +244,31 @@ export function App() {
     targetMonth = selectedMonth,
     targetProfessorId = activeProfessor.id,
   ) => {
+    if (targetProfessorId !== currentUser.id) {
+      showToast('لا يمكن استيراد أو تعديل استمارة تدريسي آخر.');
+      return;
+    }
     try {
-      const buffer = await file.arrayBuffer();
       const targetId = formatSheetId(targetProfessorId, DEFAULT_YEAR, targetMonth);
       const base =
         monthlySheets.find((s) => s.id === targetId) ??
         createEmptyMonthlySheet(targetProfessorId, DEFAULT_YEAR, targetMonth);
-      const imported = await importProfessorMonthlyExcelBuffer(buffer, base);
+      const existingAudit = auditStatuses.find((a) => a.id === targetId);
+      const lockEval = evaluateMonthlySheetLock(base, existingAudit);
+      if (lockEval.isInputLocked) {
+        showToast(
+          lockEval.canUnlockEdit
+            ? 'الاستمارة مقفلة حالياً — اضغط «تعديل» أولاً قبل استيراد ملف الإكسل.'
+            : 'الاستمارة مرسلة أو معتمدة ولا يمكن تعديلها عبر الاستيراد.',
+        );
+        return;
+      }
+      const buffer = await file.arrayBuffer();
+      const imported = await importProfessorMonthlyExcelBuffer(
+        buffer,
+        base,
+        currentUser,
+      );
       await saveMonthlySheetLocal(imported);
       showToast(`تم استيراد بيانات شهر ${ARABIC_MONTHS[targetMonth]} من ملف الإكسل بنجاح.`);
     } catch (err) {
@@ -289,6 +310,74 @@ export function App() {
     }
   };
 
+  const unlockProfessorSheetForCorrection = async (
+    professorId: string,
+    month: number,
+  ) => {
+    const sheetId = formatSheetId(professorId, DEFAULT_YEAR, month);
+    const existing = await db.monthlySheets.get(sheetId);
+    if (existing) {
+      await saveMonthlySheetLocal({
+        ...existing,
+        savedLocked: false,
+        submittedAt: null,
+      });
+    }
+  };
+
+  const handleSaveAndLockSheet = async (sheet: MonthlySheet) => {
+    if (sheet.professorId !== currentUser.id) return;
+    await saveMonthlySheetLocal({
+      ...sheet,
+      savedLocked: true,
+    });
+    showToast('تم حفظ الاستمارة وقفل التعديل. اضغط «تعديل» في أي وقت لفك القفل.');
+  };
+
+  const handleUnlockSheetForEdit = async (sheet: MonthlySheet) => {
+    if (sheet.professorId !== currentUser.id) return;
+    await saveMonthlySheetLocal({
+      ...sheet,
+      savedLocked: false,
+    });
+    showToast('تم فك قفل الاستمارة — يمكنك الآن تعديل البيانات.');
+  };
+
+  const handleSubmitSheetForAudit = async (sheet: MonthlySheet) => {
+    if (sheet.professorId !== currentUser.id) return;
+    const now = new Date().toISOString();
+    await saveMonthlySheetLocal({
+      ...sheet,
+      savedLocked: true,
+      submittedAt: now,
+    });
+    await saveAuditStatusLocal({
+      id: sheet.id,
+      professorId: sheet.professorId,
+      year: sheet.year,
+      month: sheet.month,
+      status: 'PENDING_REVIEW',
+      updatedById: currentUser.id,
+      updatedByName: currentUser.fullName,
+      note: 'تم الاعتماد والإرسال للتدقيق المالي',
+      updatedAt: now,
+    });
+    showToast(
+      'تم الاعتماد. لديك مهلة 30 دقيقة لسحب الاعتماد والتعديل قبل وصول الاستمارة للمدقق المالي.',
+    );
+  };
+
+  const handleWithdrawSheetSubmission = async (sheet: MonthlySheet) => {
+    if (sheet.professorId !== currentUser.id) return;
+    await saveMonthlySheetLocal({
+      ...sheet,
+      savedLocked: false,
+      submittedAt: null,
+    });
+    await deleteAuditStatusLocal(sheet.id);
+    showToast('تم سحب الاعتماد بنجاح — يمكنك الآن تعديل الاستمارة وإعادة إرسالها.');
+  };
+
   const handleSetAuditStatus = async (
     professorId: string,
     month: number,
@@ -306,7 +395,12 @@ export function App() {
       note,
       updatedAt: new Date().toISOString(),
     });
-    showToast(`تم تحديث حالة التدقيق المالي إلى: ${note}.`);
+    if (status === 'CORRECTION_REQUIRED') {
+      await unlockProfessorSheetForCorrection(professorId, month);
+      showToast('تم فتح التعديل للتدريسي (مطلوب تعديل) ليقوم بالتعديل بنفسه.');
+    } else {
+      showToast(`تم تحديث حالة التدقيق المالي إلى: ${note}.`);
+    }
   };
 
   const handleSendCorrectionNote = async (
@@ -344,6 +438,7 @@ export function App() {
       note: content,
       updatedAt: now,
     });
+    await unlockProfessorSheetForCorrection(professorId, month);
     showToast('تم إرسال الملاحظة إلى التدريسي بنجاح.');
   };
 
@@ -450,6 +545,33 @@ export function App() {
     showToast(`تم تصدير كشف القسم المجمع لشهر ${ARABIC_MONTHS[month]}.`);
   };
 
+  const handleExportSelectedProfessorsExcel = async (
+    professorIds: string[],
+    month: number,
+  ) => {
+    if (currentUser.role !== 'ADMIN') return;
+    const selectedUsers = users.filter((u) => professorIds.includes(u.id));
+    if (selectedUsers.length === 0) return;
+    const items = selectedUsers.map((u) => {
+      const sheetId = formatSheetId(u.id, DEFAULT_YEAR, month);
+      const sheet =
+        monthlySheets.find((s) => s.id === sheetId) ??
+        createEmptyMonthlySheet(u.id, DEFAULT_YEAR, month);
+      const profile = profiles.find((p) => p.userId === u.id);
+      const audit = auditStatuses.find((a) => a.id === sheetId);
+      return {
+        user: u,
+        profile,
+        sheet,
+        status: audit?.status ?? ('PENDING_REVIEW' as AuditStatus),
+      };
+    });
+    await exportSelectedProfessorsExcel(items, DEFAULT_YEAR, month, holidays, settings);
+    showToast(
+      `تم تصدير ملف Excel شامل لبيانات ${items.length} تدريسي لشهر ${ARABIC_MONTHS[month]}.`,
+    );
+  };
+
   return (
     <Layout
       currentUser={currentUser}
@@ -504,21 +626,22 @@ export function App() {
             setSelectedMonth(m);
             setHighlightWeek(null);
           }}
-          onUpdateSheet={(next) => void saveMonthlySheetLocal(next)}
-          onUpdateProfessorMeta={(patch) =>
-            void saveUserLocal({ ...activeProfessor, ...patch })
-          }
-          onToggleAutoDeductHolidays={(enabled) =>
-            void saveProfileLocal({ ...activeProfile, autoDeductHolidays: enabled })
-          }
-          onSubmitForAudit={() =>
-            void handleSetAuditStatus(
-              activeProfessor.id,
-              selectedMonth,
-              'PENDING_REVIEW',
-              'تم الإرسال للتدقيق المالي',
-            )
-          }
+          onUpdateSheet={(next) => {
+            if (next.professorId !== currentUser.id) return;
+            void saveMonthlySheetLocal(next);
+          }}
+          onUpdateProfessorMeta={(patch) => {
+            if (activeProfessor.id !== currentUser.id) return;
+            void saveUserLocal({ ...activeProfessor, ...patch });
+          }}
+          onToggleAutoDeductHolidays={(enabled) => {
+            if (activeProfile.userId !== currentUser.id) return;
+            void saveProfileLocal({ ...activeProfile, autoDeductHolidays: enabled });
+          }}
+          onSaveAndLock={() => void handleSaveAndLockSheet(activeSheet)}
+          onUnlockForEdit={() => void handleUnlockSheetForEdit(activeSheet)}
+          onSubmitForAudit={() => void handleSubmitSheetForAudit(activeSheet)}
+          onWithdrawSubmission={() => void handleWithdrawSheetSubmission(activeSheet)}
           onExportExcel={() => void handleExportProfExcel(activeProfessor, activeSheet)}
         />
       )}
@@ -530,7 +653,10 @@ export function App() {
           year={DEFAULT_YEAR}
           selectedMonth={selectedMonth}
           onMonthChange={setSelectedMonth}
-          onUpdateProfile={(next) => void saveProfileLocal(next)}
+          onUpdateProfile={(next) => {
+            if (next.userId !== currentUser.id) return;
+            void saveProfileLocal(next);
+          }}
         />
       )}
 
@@ -542,15 +668,17 @@ export function App() {
           year={DEFAULT_YEAR}
           onMonthChange={setSelectedMonth}
           onImportExcelFile={(f, m, pid) => void handleImportExcelFile(f, m, pid)}
-          onExportExcel={(m, pid) => {
-            const prof = users.find((u) => u.id === pid) ?? activeProfessor;
-            const sheetId = formatSheetId(prof.id, DEFAULT_YEAR, m);
+          onExportExcel={(m) => {
+            const sheetId = formatSheetId(currentUser.id, DEFAULT_YEAR, m);
             const sheet =
               monthlySheets.find((s) => s.id === sheetId) ??
-              createEmptyMonthlySheet(prof.id, DEFAULT_YEAR, m);
-            void handleExportProfExcel(prof, sheet);
+              createEmptyMonthlySheet(currentUser.id, DEFAULT_YEAR, m);
+            void handleExportProfExcel(currentUser, sheet);
           }}
-          onBackupToDrive={(m, pid) => handleBackupToDrive(m, pid)}
+          onBackupToDrive={(m) => handleBackupToDrive(m, currentUser.id)}
+          onExportSelectedProfessorsExcel={(pids, m) =>
+            void handleExportSelectedProfessorsExcel(pids, m)
+          }
         />
       )}
 
@@ -565,7 +693,8 @@ export function App() {
         />
       )}
 
-      {activeScreen === 'accountant' && (
+      {activeScreen === 'accountant' &&
+        (currentUser.role === 'ACCOUNTANT' || currentUser.role === 'ADMIN') && (
         <AccountantPortal
           professors={professors}
           profiles={profiles}
@@ -589,7 +718,7 @@ export function App() {
         />
       )}
 
-      {activeScreen === 'admin' && (
+      {activeScreen === 'admin' && currentUser.role === 'ADMIN' && (
         <AdminPortal
           currentUser={currentUser}
           users={users}
@@ -613,6 +742,9 @@ export function App() {
           }
           onSendBroadcastNote={(pids, m, w, c) =>
             void handleSendBroadcastNote(pids, m, w, c)
+          }
+          onUnlockProfessorSheet={(pid, m) =>
+            void handleSetAuditStatus(pid, m, 'CORRECTION_REQUIRED', 'فتح التعديل للتدريسي')
           }
           onUpdateCorrectionNote={(n, content) =>
             void handleUpdateCorrectionNote(n, content)
