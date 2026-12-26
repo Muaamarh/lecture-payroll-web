@@ -519,7 +519,6 @@ export function App() {
             )
           }
           onExportExcel={() => void handleExportProfExcel(activeProfessor, activeSheet)}
-          onPrintPdf={exportOrPrintPdf}
         />
       )}
 

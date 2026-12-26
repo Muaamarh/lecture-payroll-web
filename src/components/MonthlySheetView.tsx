@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   FileSpreadsheet,
-  Printer,
   Send,
 } from 'lucide-react';
 import {
@@ -48,7 +47,6 @@ interface MonthlySheetViewProps {
   onToggleAutoDeductHolidays: (enabled: boolean) => void;
   onSubmitForAudit: () => void;
   onExportExcel: () => void;
-  onPrintPdf: () => void;
 }
 
 export function MonthlySheetView({
@@ -66,7 +64,6 @@ export function MonthlySheetView({
   onToggleAutoDeductHolidays,
   onSubmitForAudit,
   onExportExcel,
-  onPrintPdf,
 }: MonthlySheetViewProps) {
   const [expandedPromoWeeks, setExpandedPromoWeeks] = useState<Record<number, boolean>>({});
   const autoDeduct = profile?.autoDeductHolidays ?? true;
@@ -150,9 +147,6 @@ export function MonthlySheetView({
           <h1 className="font-cairo font-extrabold text-xl sm:text-2xl text-navy">
             استمارة احتساب أجور المحاضرات الإضافية
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            مطابقة حرفياً للنموذج الجامعي الرسمي مع الحساب اللحظي وخصم العطل التلقائي
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -176,15 +170,6 @@ export function MonthlySheetView({
           >
             <FileSpreadsheet className="w-4 h-4" />
             <span>تصدير Excel</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onPrintPdf}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 px-3.5 py-2 text-xs font-cairo font-bold transition"
-          >
-            <Printer className="w-4 h-4" />
-            <span>طباعة / PDF</span>
           </button>
         </div>
       </div>
@@ -1075,19 +1060,6 @@ export function MonthlySheetView({
           </div>
         </div>
 
-        {/* Official Signature Footer */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-slate-200 text-sm font-cairo">
-          <div className="space-y-3">
-            <p className="font-bold text-navy">التدريسي: {professor.fullName}</p>
-            <p className="text-slate-500">التوقيع: ........................................</p>
-          </div>
-          <div className="space-y-3">
-            <p className="font-bold text-navy">
-              رئيس القسم: {profile?.departmentHeadName || professor.fullName}
-            </p>
-            <p className="text-slate-500">التوقيع: ........................................</p>
-          </div>
-        </div>
       </section>
     </div>
   );
