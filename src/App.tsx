@@ -50,7 +50,6 @@ import {
   backupExcelToGoogleDrive,
   restoreDriveBackupById,
 } from './services/googleDriveService';
-import { exportOrPrintPdf } from './services/pdfExporter';
 import { createId } from './utils/format';
 import { LoginScreen } from './components/LoginScreen';
 import { Layout } from './components/Layout';
@@ -367,9 +366,7 @@ export function App() {
       note: content,
       updatedAt: now,
     });
-    showToast(
-      'تم إرسال ملاحظة التعديل الرسمية — ستصل للتدريسي وتتحول إلى (✓✓ وصلت) عند مزامنته.',
-    );
+    showToast('تم إرسال الملاحظة إلى التدريسي بنجاح.');
   };
 
   const handleMarkResolved = async (note: CorrectionNote) => {
@@ -458,9 +455,7 @@ export function App() {
       onSignOut={handleSignOut}
       toastMessage={lastMessage}
       unreadNotificationsCount={
-        currentUser.role === 'PROFESSOR'
-          ? unreadProfNotes.length
-          : correctionNotes.filter((n) => !n.readAt).length
+        currentUser.role === 'PROFESSOR' ? unreadProfNotes.length : 0
       }
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
@@ -484,7 +479,6 @@ export function App() {
           onImportExcelFile={(f) => void handleImportExcelFile(f, selectedMonth)}
           onBackupToDrive={() => void handleBackupToDrive(selectedMonth)}
           onRestoreFromDrive={() => void handleRestoreFromDrive(selectedMonth)}
-          onPrintPdf={exportOrPrintPdf}
           onGoToSheet={() => setActiveScreen('sheet')}
         />
       )}
@@ -613,7 +607,6 @@ export function App() {
           }
           onDeleteCorrectionNote={(n) => void handleDeleteCorrectionNote(n)}
           onExportDepartmentExcel={(rows, m) => void handleExportDeptExcel(rows, m)}
-          onPrintPdf={exportOrPrintPdf}
         />
       )}
     </Layout>

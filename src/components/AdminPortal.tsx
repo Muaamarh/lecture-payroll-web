@@ -4,7 +4,6 @@ import {
   FileSpreadsheet,
   MessageSquare,
   Plus,
-  Printer,
   Trash2,
   Users,
   X,
@@ -63,7 +62,6 @@ interface AdminPortalProps {
   onUpdateCorrectionNote: (note: CorrectionNote, newContent: string) => void;
   onDeleteCorrectionNote: (note: CorrectionNote) => void;
   onExportDepartmentExcel: (rows: DepartmentExportRow[], month: number) => void;
-  onPrintPdf: () => void;
 }
 
 export function AdminPortal({
@@ -85,7 +83,6 @@ export function AdminPortal({
   onUpdateCorrectionNote,
   onDeleteCorrectionNote,
   onExportDepartmentExcel,
-  onPrintPdf,
 }: AdminPortalProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('payroll');
   const [selectedMonth, setSelectedMonth] = useState(12);
@@ -404,14 +401,6 @@ export function AdminPortal({
                 >
                   <FileSpreadsheet className="w-4 h-4" />
                   <span>تصدير كشف القسم (Excel)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onPrintPdf}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-danger hover:bg-danger-deep text-white px-4 py-2 text-xs font-cairo font-bold"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>تصدير تقرير موحد (PDF)</span>
                 </button>
               </div>
             </div>

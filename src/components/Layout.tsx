@@ -192,34 +192,28 @@ export function Layout({
               </div>
             </div>
 
-            {/* Notifications Bell Button (replacing top-bar logo) */}
+            {/* Notifications Bell Button (Professors only) */}
             <div className="flex items-center gap-2 shrink-0 select-none">
-              <button
-                type="button"
-                onClick={() =>
-                  onNavigate(
-                    currentUser.role === 'PROFESSOR'
-                      ? 'notifications'
-                      : currentUser.role === 'ACCOUNTANT'
-                        ? 'accountant'
-                        : 'admin',
-                  )
-                }
-                className={`relative p-2 rounded-xl border transition ${
-                  activeScreen === 'notifications'
-                    ? 'bg-navy text-white border-navy'
-                    : 'bg-white text-navy border-slate-200 hover:bg-slate-50'
-                }`}
-                aria-label="الإشعارات والتبليغات"
-                title="الإشعارات والتبليغات"
-              >
-                <Bell className="w-5 h-5" />
-                {unreadNotificationsCount > 0 && (
-                  <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
-                    {unreadNotificationsCount}
-                  </span>
-                )}
-              </button>
+              {currentUser.role === 'PROFESSOR' && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('notifications')}
+                  className={`relative p-2 rounded-xl border transition ${
+                    activeScreen === 'notifications'
+                      ? 'bg-navy text-white border-navy'
+                      : 'bg-white text-navy border-slate-200 hover:bg-slate-50'
+                  }`}
+                  aria-label="الإشعارات والتبليغات"
+                  title="الإشعارات والتبليغات"
+                >
+                  <Bell className="w-5 h-5" />
+                  {unreadNotificationsCount > 0 && (
+                    <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                      {unreadNotificationsCount}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
           </div>
 

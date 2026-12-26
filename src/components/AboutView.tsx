@@ -75,11 +75,11 @@ export function AboutView() {
             <FileSpreadsheet className="w-5 h-5 text-emerald shrink-0 mt-0.5" />
             <div>
               <p className="font-cairo font-bold text-xs text-navy">
-                تصدير واستيراد Excel و PDF
+                تصدير واستيراد Excel
               </p>
               <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                إخراج استمارة رسمية بصيغة Excel وطباعة A4 جاهزة للتوقيع، مع
-                دعم رفع البيانات والنسخ الاحتياطي عبر Google Drive.
+                إخراج استمارة رسمية بصيغة Excel جاهزة للاعتماد، مع دعم رفع
+                البيانات والنسخ الاحتياطي عبر Google Drive.
               </p>
             </div>
           </div>
@@ -217,7 +217,7 @@ export function AboutView() {
         <p className="text-xs text-slate-500">تم التطوير بواسطة:</p>
         <p className="font-cairo text-base text-navy">معمر هاني أحمد</p>
         <span className="mt-1 inline-flex items-center rounded-full bg-navy-tint border border-navy/15 px-3.5 py-1 text-xs font-cairo text-navy tabular-nums">
-          الإصدار 0.1
+          الإصدار 0.2
         </span>
       </footer>
     </div>

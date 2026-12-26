@@ -8,7 +8,6 @@ import {
   FileSpreadsheet,
   FolderDown,
   GraduationCap,
-  Printer,
   Upload,
   Wallet,
 } from 'lucide-react';
@@ -41,7 +40,6 @@ interface ProfessorDashboardProps {
   onImportExcelFile: (file: File) => void;
   onBackupToDrive: () => void;
   onRestoreFromDrive: () => void;
-  onPrintPdf: () => void;
   onGoToSheet: () => void;
 }
 
@@ -60,7 +58,6 @@ export function ProfessorDashboard({
   onImportExcelFile,
   onBackupToDrive,
   onRestoreFromDrive,
-  onPrintPdf,
   onGoToSheet,
 }: ProfessorDashboardProps) {
   const excelInputRef = useRef<HTMLInputElement | null>(null);
@@ -380,14 +377,6 @@ export function ProfessorDashboard({
                 <span>استيراد من Drive</span>
               </button>
             </div>
-            <button
-              type="button"
-              onClick={onPrintPdf}
-              className="w-full flex items-center justify-center gap-2 rounded-xl border border-danger/25 bg-danger-tint hover:bg-red-100 text-danger-deep py-2.5 px-4 text-sm font-cairo font-bold transition"
-            >
-              <Printer className="w-4 h-4" />
-              <span>طباعة / تصدير PDF (A4)</span>
-            </button>
             <button
               type="button"
               onClick={onGoToSheet}
