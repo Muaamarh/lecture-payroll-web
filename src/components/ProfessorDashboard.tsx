@@ -23,7 +23,6 @@ import {
   type SystemSettings,
   type UserRecord,
 } from '../shared/types';
-import { getAuditStatusMeta } from '../utils/format';
 
 interface ProfessorDashboardProps {
   professor: UserRecord;
@@ -49,7 +48,6 @@ export function ProfessorDashboard({
   sheet,
   holidays,
   settings,
-  auditStatus,
   openNotes,
   selectedMonth,
   onMonthChange,
@@ -69,7 +67,6 @@ export function ProfessorDashboard({
     autoDeductHolidays: profile?.autoDeductHolidays ?? true,
   });
 
-  const statusMeta = getAuditStatusMeta(auditStatus?.status ?? 'PENDING_REVIEW');
   const maxBar = Math.max(
     1,
     ...calc.weeks.map((w) => Math.max(w.undergradAmount, w.postgradAmount)),
@@ -121,17 +118,11 @@ export function ProfessorDashboard({
       )}
 
       {/* Professor Identity Bar */}
-      <section className="surface-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <section className="surface-card p-4 sm:p-5 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-cairo font-extrabold text-lg sm:text-xl text-navy truncate">
+          <h1 className="font-cairo font-extrabold text-base sm:text-xl text-navy truncate">
             {professor.fullName}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            {professor.position} — النصاب الأسبوعي:{' '}
-            <span className="font-semibold text-navy tabular-nums">
-              {professor.weeklyQuota} ساعات
-            </span>
-          </p>
           <div className="flex flex-wrap items-center gap-2 mt-1.5">
             <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-navy-tint text-navy">
               {professor.department}
@@ -139,26 +130,18 @@ export function ProfessorDashboard({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            aria-label="اختيار الشهر"
-            value={selectedMonth}
-            onChange={(e) => onMonthChange(Number(e.target.value))}
-            className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-cairo font-semibold text-navy focus:border-navy"
-          >
-            {Object.entries(ARABIC_MONTHS).map(([num, name]) => (
-              <option key={num} value={num}>
-                {name} {sheet.year}
-              </option>
-            ))}
-          </select>
-
-          <span
-            className={`inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-cairo font-bold ${statusMeta.bgClass} ${statusMeta.textClass} ${statusMeta.borderClass}`}
-          >
-            حالة الشهر: {statusMeta.label}
-          </span>
-        </div>
+        <select
+          aria-label="اختيار الشهر"
+          value={selectedMonth}
+          onChange={(e) => onMonthChange(Number(e.target.value))}
+          className="shrink-0 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm font-cairo font-semibold text-navy focus:border-navy"
+        >
+          {Object.entries(ARABIC_MONTHS).map(([num, name]) => (
+            <option key={num} value={num}>
+              {name} {sheet.year}
+            </option>
+          ))}
+        </select>
       </section>
 
       {/* 4 KPI Cards (3 white + 1 emerald net payable with Tafqeet) */}
