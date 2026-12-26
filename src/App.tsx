@@ -441,6 +441,11 @@ export function App() {
       }}
       onSignOut={handleSignOut}
       toastMessage={lastMessage}
+      unreadNotificationsCount={
+        currentUser.role === 'PROFESSOR'
+          ? openProfNotes.length
+          : correctionNotes.filter((n) => n.status === 'OPEN').length
+      }
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
     >

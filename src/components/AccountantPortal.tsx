@@ -30,7 +30,6 @@ import {
   type UserRecord,
 } from '../shared/types';
 import {
-  formatDateTimeArabic,
   formatTimeArabic,
   getAuditStatusMeta,
 } from '../utils/format';
@@ -138,9 +137,6 @@ export function AccountantPortal({
           <h1 className="font-cairo font-extrabold text-xl sm:text-2xl text-navy">
             بوابة الحسابات والتدقيق المالي
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            استعراض وتدقيق كشوفات التدريسيين وإرسال ملاحظات التصحيح الرسمية.
-          </p>
         </div>
 
         {lockState.locked ? (
@@ -194,13 +190,6 @@ export function AccountantPortal({
                 </option>
               ))}
             </select>
-          </div>
-
-          <div className="text-xs text-slate-600 pt-4">
-            آخر مزامنة للتدريسي:{' '}
-            <strong className="text-navy">
-              {formatDateTimeArabic(professor.lastSyncedAt)}
-            </strong>
           </div>
         </div>
 

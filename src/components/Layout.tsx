@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
+  Bell,
   CalendarDays,
   Database,
   FileSpreadsheet,
@@ -22,6 +23,7 @@ interface LayoutProps {
   onNavigate: (screen: AppScreen) => void;
   onSignOut: () => void;
   toastMessage: string | null;
+  unreadNotificationsCount: number;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   children: ReactNode;
@@ -39,6 +41,7 @@ export function Layout({
   onNavigate,
   onSignOut,
   toastMessage,
+  unreadNotificationsCount,
   searchQuery,
   onSearchChange,
   children,
@@ -84,10 +87,18 @@ export function Layout({
           aria-label="القائمة الجانبية"
         >
           <aside className="w-72 max-w-[82vw] h-full bg-navy text-white shadow-drawer relative z-10 flex flex-col select-none">
-            {/* University Header */}
-            <div className="px-5 py-5 border-b border-white/10 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <UniversityEmblem size={42} className="shrink-0" />
+            {/* University Header with X in exact same top-right spot as 3-line toggle */}
+            <div className="px-3 sm:px-5 py-2.5 border-b border-white/10 flex items-center gap-3 min-h-[60px]">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="p-2 rounded-xl border border-white/20 text-white hover:bg-white/10 transition shrink-0"
+                aria-label="إغلاق القائمة"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <UniversityEmblem size={38} className="shrink-0" />
                 <div className="min-w-0">
                   <p className="font-cairo font-bold text-sm leading-tight truncate">
                     {currentUser.university}
@@ -97,14 +108,6 @@ export function Layout({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(false)}
-                className="p-1.5 rounded-lg text-white/80 hover:bg-white/10 transition"
-                aria-label="إغلاق القائمة"
-              >
-                <X className="w-5 h-5" />
-              </button>
             </div>
 
             {/* Navigation Links */}
@@ -189,12 +192,34 @@ export function Layout({
               </div>
             </div>
 
-            {/* Compact University Brand indicator on the far left */}
-            <div className="flex items-center gap-2 text-navy shrink-0 select-none">
-              <UniversityEmblem size={30} />
-              <span className="hidden md:inline font-cairo font-bold text-xs">
-                {currentUser.university}
-              </span>
+            {/* Notifications Bell Button (replacing top-bar logo) */}
+            <div className="flex items-center gap-2 shrink-0 select-none">
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate(
+                    currentUser.role === 'PROFESSOR'
+                      ? 'notifications'
+                      : currentUser.role === 'ACCOUNTANT'
+                        ? 'accountant'
+                        : 'admin',
+                  )
+                }
+                className={`relative p-2 rounded-xl border transition ${
+                  activeScreen === 'notifications'
+                    ? 'bg-navy text-white border-navy'
+                    : 'bg-white text-navy border-slate-200 hover:bg-slate-50'
+                }`}
+                aria-label="الإشعارات والتبليغات"
+                title="الإشعارات والتبليغات"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadNotificationsCount > 0 && (
+                  <span className="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {unreadNotificationsCount}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
