@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import {
+  AlertCircle,
   Bell,
   CalendarDays,
+  CheckCircle2,
   Database,
   FileSpreadsheet,
   Home,
@@ -216,12 +218,6 @@ export function Layout({
               )}
             </div>
           </div>
-
-          {toastMessage && (
-            <div className="mt-2 rounded-lg bg-navy-tint border border-navy/15 px-3 py-1.5 text-xs text-navy">
-              {toastMessage}
-            </div>
-          )}
         </header>
 
         {/* Page Body */}
@@ -229,6 +225,25 @@ export function Layout({
           {children}
         </main>
       </div>
+
+      {/* Floating Bottom Toast Notification */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed bottom-5 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 flex justify-center pointer-events-none"
+          style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        >
+          <div className="pointer-events-auto max-w-md w-full sm:w-auto flex items-center gap-2.5 rounded-2xl bg-navy text-white border border-white/15 shadow-2xl px-4 py-3 text-xs sm:text-sm font-cairo animate-rise">
+            {/^(تعذر|لا يمكن|انتهت|خطأ|يرجى)/.test(toastMessage) ? (
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            )}
+            <span className="leading-snug">{toastMessage}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
