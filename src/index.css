@@ -14,6 +14,7 @@
   html {
     direction: rtl;
     font-family: 'Tajawal', 'Cairo', system-ui, -apple-system, sans-serif;
+    font-weight: 700;
     background-color: #F8FAFC;
     color: #0F172A;
     scroll-behavior: smooth;
@@ -21,17 +22,20 @@
 
   h1, h2, h3, h4, h5, th {
     font-family: 'Cairo', 'Tajawal', system-ui, sans-serif;
+    font-weight: 700;
   }
 
   body {
     margin: 0;
     min-height: 100vh;
     background-color: #F8FAFC;
+    font-weight: 700;
     overflow-x: hidden;
   }
 
-  input, select, textarea, button {
+  input, select, textarea, button, p, span, td, label, a, li {
     font-family: inherit;
+    font-weight: 700;
   }
 
   ::selection {

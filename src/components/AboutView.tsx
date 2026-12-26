@@ -213,14 +213,10 @@ export function AboutView() {
       </section>
 
       {/* Clean Refined Developer & Version Footer */}
-      <footer className="surface-card px-5 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-right">
-        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 text-sm">
-          <span className="text-slate-500">تم التطوير بواسطة:</span>
-          <span className="font-cairo font-extrabold text-navy">
-            معمر هاني أحمد
-          </span>
-        </div>
-        <span className="inline-flex items-center rounded-full bg-navy-tint border border-navy/15 px-3.5 py-1 text-xs font-cairo font-bold text-navy tabular-nums">
+      <footer className="surface-card px-5 py-5 flex flex-col items-center justify-center gap-1.5 text-center">
+        <p className="text-xs text-slate-500">تم التطوير بواسطة:</p>
+        <p className="font-cairo text-base text-navy">معمر هاني أحمد</p>
+        <span className="mt-1 inline-flex items-center rounded-full bg-navy-tint border border-navy/15 px-3.5 py-1 text-xs font-cairo text-navy tabular-nums">
           الإصدار 0.1
         </span>
       </footer>
