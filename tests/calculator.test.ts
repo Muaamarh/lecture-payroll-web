@@ -277,4 +277,25 @@ describe('Payroll Calculation Engine (محرك الحسابات)', () => {
     expect(afterExpiry.locked).toBe(true);
     expect(afterExpiry.reason).toBe('timer');
   });
+
+  it('sets weekly quota to 0 during spring/summer break', () => {
+    const week = makeWeek({
+      undergrad: { ...emptyDayHours(), projects: 2 },
+      masters: { ...emptyDayHours(), projects: 8 },
+      springOrSummerBreak: true,
+    });
+
+    const result = calculateWeek(week, {
+      weeklyQuota: 4,
+      academicTitle: 'أستاذ مساعد',
+      rates: DEFAULT_RATES,
+      holidays: [],
+      autoDeductHolidays: true,
+    });
+
+    expect(result.isSpringOrSummerBreak).toBe(true);
+    expect(result.effectiveQuota).toBe(0);
+    expect(result.payableUndergrad).toBe(2);
+    expect(result.payablePostgrad).toBe(8);
+  });
 });

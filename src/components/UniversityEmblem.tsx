@@ -6,8 +6,8 @@ interface UniversityEmblemProps {
 export function UniversityEmblem({ size = 44, className = '' }: UniversityEmblemProps) {
   return (
     <img
-      src="./logo-uob.png"
-      alt="شعار جامعة بغداد"
+      src="./logo-nahrain.jpg"
+      alt="شعار جامعة النهرين"
       width={size}
       height={size}
       style={{ width: size, height: size }}

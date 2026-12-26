@@ -161,8 +161,19 @@ export function calculateWeek(
   let payablePostgrad = 0;
   let deficitDeductedFromPostgrad = 0;
 
+  // Mid-month promotion / weekly quota / spring-summer break handling
+  const override = week.promotionOverride;
+  const allDaysSpringBreak = DAY_KEYS.every((k) => dayHolidays[k]?.type === 'SPRING');
+  const isSpringOrSummerBreak = Boolean(week.springOrSummerBreak) || allDaysSpringBreak;
+
+  const baseQuota =
+    override?.enabled && typeof override.weeklyQuota === 'number' && override.weeklyQuota >= 0
+      ? override.weeklyQuota
+      : weeklyQuota;
+  const effectiveQuota = isSpringOrSummerBreak ? 0 : Math.max(0, baseQuota);
+
   if (hasActivity) {
-    rawUndergrad = undergradTotal + committees - Math.max(0, weeklyQuota);
+    rawUndergrad = undergradTotal + committees - effectiveQuota;
     payableUndergrad = rawUndergrad > 0 ? rawUndergrad : 0;
     rawPostgrad = mastersTotal + phdTotal;
 
@@ -174,8 +185,6 @@ export function calculateWeek(
     }
   }
 
-  // Mid-month promotion override handling
-  const override = week.promotionOverride;
   const effectiveTitle: AcademicTitle =
     override?.enabled && override.academicTitle ? override.academicTitle : academicTitle;
   const basePair = rates[effectiveTitle] ?? DEFAULT_RATES[effectiveTitle];
@@ -214,6 +223,8 @@ export function calculateWeek(
     payableUndergrad,
     payablePostgrad,
     effectiveTitle,
+    effectiveQuota,
+    isSpringOrSummerBreak,
     effectiveUndergradRate,
     effectivePostgradRate,
     promotionNote,

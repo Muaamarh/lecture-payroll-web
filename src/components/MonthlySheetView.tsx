@@ -326,6 +326,20 @@ export function MonthlySheetView({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <label className="no-print inline-flex items-center gap-1.5 text-[11px] font-cairo font-semibold rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-sky-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={wCalc.isSpringOrSummerBreak}
+                      onChange={(e) =>
+                        updateWeek(idx, (w) => ({
+                          ...w,
+                          springOrSummerBreak: e.target.checked,
+                        }))
+                      }
+                      className="rounded border-sky-300 text-navy"
+                    />
+                    <span>عطلة ربيعية / صيفية (النصاب = 0)</span>
+                  </label>
                   <span className="text-xs font-cairo font-bold bg-white border border-slate-200 rounded-full px-3 py-1 text-navy tabular-nums">
                     إجمالي المستحق: {formatIQD(wCalc.totalAmount)} د.ع
                   </span>
@@ -352,128 +366,185 @@ export function MonthlySheetView({
 
               {/* Mid-month Promotion Override Panel */}
               {promoOpen && (
-                <div className="no-print px-4 py-3 bg-amber-tint/50 border-b border-amber/20 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-                  <label className="flex items-center gap-2 text-xs font-cairo font-bold text-slate-800 pb-2">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(week.promotionOverride?.enabled)}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        const defTitle = professor.academicTitle;
-                        updateWeek(idx, (w) => ({
-                          ...w,
-                          promotionOverride: {
-                            enabled: checked,
-                            academicTitle: w.promotionOverride?.academicTitle ?? defTitle,
-                            undergradRate:
-                              w.promotionOverride?.undergradRate ?? settings.rates[defTitle].undergrad,
-                            postgradRate:
-                              w.promotionOverride?.postgradRate ?? settings.rates[defTitle].postgrad,
-                            note: w.promotionOverride?.note ?? '',
-                          },
-                        }));
-                      }}
-                      className="rounded border-slate-300 text-navy"
-                    />
-                    <span>تفعيل سعر/لقب خاص لهذا الأسبوع</span>
-                  </label>
-
-                  <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
-                      اللقب الفعلي
+                <div className="no-print px-4 py-3 bg-amber-tint/50 border-b border-amber/20 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                    <label className="flex items-center gap-2 text-xs font-cairo font-bold text-slate-800 pb-2 sm:col-span-2 lg:col-span-4">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(week.promotionOverride?.enabled)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          const defTitle = professor.academicTitle;
+                          updateWeek(idx, (w) => ({
+                            ...w,
+                            promotionOverride: {
+                              enabled: checked,
+                              academicTitle: w.promotionOverride?.academicTitle ?? defTitle,
+                              undergradRate:
+                                w.promotionOverride?.undergradRate ?? settings.rates[defTitle].undergrad,
+                              postgradRate:
+                                w.promotionOverride?.postgradRate ?? settings.rates[defTitle].postgrad,
+                              weeklyQuota: w.promotionOverride?.weeklyQuota ?? professor.weeklyQuota,
+                              position: w.promotionOverride?.position ?? professor.position,
+                              note: w.promotionOverride?.note ?? '',
+                            },
+                          }));
+                        }}
+                        className="rounded border-slate-300 text-navy"
+                      />
+                      <span>تفعيل سعر/لقب خاص لهذا الأسبوع</span>
                     </label>
-                    <select
-                      disabled={!week.promotionOverride?.enabled}
-                      value={week.promotionOverride?.academicTitle ?? professor.academicTitle}
-                      onChange={(e) => {
-                        const nextTitle = e.target.value as AcademicTitle;
-                        updateWeek(idx, (w) => ({
-                          ...w,
-                          promotionOverride: {
-                            enabled: true,
-                            academicTitle: nextTitle,
-                            undergradRate: settings.rates[nextTitle].undergrad,
-                            postgradRate: settings.rates[nextTitle].postgrad,
-                            note: w.promotionOverride?.note ?? `تغيير اللقب إلى ${nextTitle}`,
-                          },
-                        }));
-                      }}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:opacity-50"
-                    >
-                      {ACADEMIC_TITLES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
+
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        اللقب الفعلي
+                      </label>
+                      <select
+                        disabled={!week.promotionOverride?.enabled}
+                        value={week.promotionOverride?.academicTitle ?? professor.academicTitle}
+                        onChange={(e) => {
+                          const nextTitle = e.target.value as AcademicTitle;
+                          updateWeek(idx, (w) => ({
+                            ...w,
+                            promotionOverride: {
+                              enabled: true,
+                              academicTitle: nextTitle,
+                              undergradRate: settings.rates[nextTitle].undergrad,
+                              postgradRate: settings.rates[nextTitle].postgrad,
+                              weeklyQuota: w.promotionOverride?.weeklyQuota ?? professor.weeklyQuota,
+                              position: w.promotionOverride?.position ?? professor.position,
+                              note: w.promotionOverride?.note ?? `تغيير اللقب إلى ${nextTitle}`,
+                            },
+                          }));
+                        }}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:opacity-50"
+                      >
+                        {ACADEMIC_TITLES.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        أجر الأولية (د.ع)
+                      </label>
+                      <input
+                        type="number"
+                        disabled={!week.promotionOverride?.enabled}
+                        value={week.promotionOverride?.undergradRate ?? baseRate.undergrad}
+                        onChange={(e) =>
+                          updateWeek(idx, (w) => ({
+                            ...w,
+                            promotionOverride: {
+                              ...w.promotionOverride,
+                              enabled: true,
+                              undergradRate: Math.max(0, Number(e.target.value) || 0),
+                            },
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums disabled:opacity-50"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        أجر العليا (د.ع)
+                      </label>
+                      <input
+                        type="number"
+                        disabled={!week.promotionOverride?.enabled}
+                        value={week.promotionOverride?.postgradRate ?? baseRate.postgrad}
+                        onChange={(e) =>
+                          updateWeek(idx, (w) => ({
+                            ...w,
+                            promotionOverride: {
+                              ...w.promotionOverride,
+                              enabled: true,
+                              postgradRate: Math.max(0, Number(e.target.value) || 0),
+                            },
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums disabled:opacity-50"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        نصاب التدريسي (ساعة)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={24}
+                        disabled={!week.promotionOverride?.enabled}
+                        value={week.promotionOverride?.weeklyQuota ?? professor.weeklyQuota}
+                        onChange={(e) =>
+                          updateWeek(idx, (w) => ({
+                            ...w,
+                            promotionOverride: {
+                              ...w.promotionOverride,
+                              enabled: true,
+                              weeklyQuota: Math.max(0, Number(e.target.value) || 0),
+                            },
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums disabled:opacity-50"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        المنصب
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!week.promotionOverride?.enabled}
+                        placeholder="مثال: رئيس قسم / مقرر قسم / تدريسي"
+                        value={week.promotionOverride?.position ?? professor.position}
+                        onChange={(e) =>
+                          updateWeek(idx, (w) => ({
+                            ...w,
+                            promotionOverride: {
+                              ...w.promotionOverride,
+                              enabled: true,
+                              position: e.target.value,
+                            },
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:opacity-50"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 lg:col-span-3">
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        ملاحظة الترقية
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!week.promotionOverride?.enabled}
+                        placeholder="مثال: تغيير اللقب إلى أستاذ"
+                        value={week.promotionOverride?.note ?? ''}
+                        onChange={(e) =>
+                          updateWeek(idx, (w) => ({
+                            ...w,
+                            promotionOverride: {
+                              ...w.promotionOverride,
+                              enabled: true,
+                              note: e.target.value,
+                            },
+                          }))
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:opacity-50"
+                      />
+                    </div>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
-                      أجر الأولية (د.ع)
-                    </label>
-                    <input
-                      type="number"
-                      disabled={!week.promotionOverride?.enabled}
-                      value={week.promotionOverride?.undergradRate ?? baseRate.undergrad}
-                      onChange={(e) =>
-                        updateWeek(idx, (w) => ({
-                          ...w,
-                          promotionOverride: {
-                            ...w.promotionOverride,
-                            enabled: true,
-                            undergradRate: Math.max(0, Number(e.target.value) || 0),
-                          },
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums disabled:opacity-50"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
-                      أجر العليا (د.ع)
-                    </label>
-                    <input
-                      type="number"
-                      disabled={!week.promotionOverride?.enabled}
-                      value={week.promotionOverride?.postgradRate ?? baseRate.postgrad}
-                      onChange={(e) =>
-                        updateWeek(idx, (w) => ({
-                          ...w,
-                          promotionOverride: {
-                            ...w.promotionOverride,
-                            enabled: true,
-                            postgradRate: Math.max(0, Number(e.target.value) || 0),
-                          },
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs tabular-nums disabled:opacity-50"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
-                      ملاحظة الترقية
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!week.promotionOverride?.enabled}
-                      placeholder="مثال: تغيير اللقب إلى أستاذ"
-                      value={week.promotionOverride?.note ?? ''}
-                      onChange={(e) =>
-                        updateWeek(idx, (w) => ({
-                          ...w,
-                          promotionOverride: {
-                            ...w.promotionOverride,
-                            enabled: true,
-                            note: e.target.value,
-                          },
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:opacity-50"
-                    />
-                  </div>
+                  <p className="rounded-lg bg-white/80 border border-amber/30 px-3 py-2 text-[11px] text-amber-deep leading-relaxed font-medium">
+                    ملاحظة: نصاب رئيس القسم 4 ساعات، ومقرر القسم 6 ساعات، وإذا كان عمر التدريسي أكبر من 50 سنة ينقص من النصاب ساعتان.
+                  </p>
                 </div>
               )}
 
@@ -759,7 +830,12 @@ export function MonthlySheetView({
               <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-slate-700">
-                    ساعات إضافية أولية:{' '}
+                    ساعات إضافية أولية = (المجموع{' '}
+                    <strong className="tabular-nums">
+                      {wCalc.undergradTotal + week.supervision.committees}
+                    </strong>{' '}
+                    - النصاب{' '}
+                    <strong className="tabular-nums">{wCalc.effectiveQuota}</strong>) ={' '}
                     <strong className="text-navy tabular-nums">
                       {wCalc.payableUndergrad}
                     </strong>{' '}
@@ -772,6 +848,11 @@ export function MonthlySheetView({
                     </strong>{' '}
                     ({formatIQD(wCalc.postgradAmount)} د.ع)
                   </span>
+                  {wCalc.isSpringOrSummerBreak && (
+                    <span className="rounded-full bg-sky-50 border border-sky-200 text-sky-800 px-2.5 py-0.5 font-semibold">
+                      عطلة ربيعية / صيفية (النصاب = 0)
+                    </span>
+                  )}
                   {wCalc.deficitDeductedFromPostgrad > 0 && (
                     <span className="rounded-full bg-amber-tint border border-amber/30 text-amber-deep px-2.5 py-0.5 font-semibold">
                       تم خصم عجز النصاب ({wCalc.deficitDeductedFromPostgrad} س) من العليا

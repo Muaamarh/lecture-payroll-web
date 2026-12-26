@@ -116,6 +116,8 @@ export interface WeekPromotionOverride {
   academicTitle?: AcademicTitle;
   undergradRate?: number;
   postgradRate?: number;
+  weeklyQuota?: number;
+  position?: string;
   note?: string;
 }
 
@@ -134,6 +136,7 @@ export interface WeekSheet {
   phd: DayHours;
   mastersMultiplierEnabled: boolean;
   phdMultiplierEnabled: boolean;
+  springOrSummerBreak?: boolean;
   supervision: SupervisionHours;
   promotionOverride?: WeekPromotionOverride;
 }
@@ -285,6 +288,8 @@ export interface WeekCalculationResult {
   payableUndergrad: number;
   payablePostgrad: number;
   effectiveTitle: AcademicTitle;
+  effectiveQuota: number;
+  isSpringOrSummerBreak: boolean;
   effectiveUndergradRate: number;
   effectivePostgradRate: number;
   promotionNote: string | null;

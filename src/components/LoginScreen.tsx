@@ -128,7 +128,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                 <UniversityEmblem size={56} />
                 <div>
                   <p className="text-sm font-cairo font-bold text-white leading-snug">
-                    جامعة بغداد
+                    قسم علوم الحاسوب - كلية العلوم - جامعة النهرين
                   </p>
                   <p className="text-xs text-white/75">
                     وزارة التعليم العالي والبحث العلمي
