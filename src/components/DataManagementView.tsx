@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CloudUpload,
   FileSpreadsheet,
-  FolderDown,
   Upload,
 } from 'lucide-react';
 import { ARABIC_MONTHS, type UserRecord } from '../shared/types';
@@ -22,7 +21,6 @@ interface DataManagementViewProps {
   onImportExcelFile: (file: File, month: number, professorId: string) => void;
   onExportExcel: (month: number, professorId: string) => void;
   onBackupToDrive: (month: number, professorId: string) => Promise<void>;
-  onRestoreFromDrive: (month: number, professorId: string, entryId?: string) => Promise<void>;
 }
 
 export function DataManagementView({
@@ -34,7 +32,6 @@ export function DataManagementView({
   onImportExcelFile,
   onExportExcel,
   onBackupToDrive,
-  onRestoreFromDrive,
 }: DataManagementViewProps) {
   const isAdmin = currentUser.role === 'ADMIN';
   const [targetProfId, setTargetProfId] = useState(
@@ -63,15 +60,6 @@ export function DataManagementView({
     try {
       await onBackupToDrive(selectedMonth, effectiveProfId);
       await refreshDriveList();
-    } finally {
-      setBusyDrive(false);
-    }
-  };
-
-  const handleDriveRestore = async (entryId?: string) => {
-    setBusyDrive(true);
-    try {
-      await onRestoreFromDrive(selectedMonth, effectiveProfId, entryId);
     } finally {
       setBusyDrive(false);
     }
@@ -195,26 +183,15 @@ export function DataManagementView({
               النسخ الاحتياطي عبر Google Drive
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={busyDrive}
-                onClick={() => void handleDriveBackup()}
-                className="flex items-center justify-center gap-2 rounded-xl bg-navy hover:bg-navy-deep text-white py-2.5 px-3 text-xs font-cairo font-bold transition disabled:opacity-60"
-              >
-                <CloudUpload className="w-4 h-4 shrink-0" />
-                <span>نسخ احتياطي إلى Drive</span>
-              </button>
-              <button
-                type="button"
-                disabled={busyDrive || driveEntries.length === 0}
-                onClick={() => void handleDriveRestore()}
-                className="flex items-center justify-center gap-2 rounded-xl border border-navy/25 bg-navy-tint hover:bg-blue-100 text-navy py-2.5 px-3 text-xs font-cairo font-bold transition disabled:opacity-50"
-              >
-                <FolderDown className="w-4 h-4 shrink-0" />
-                <span>استيراد أحدث نسخة</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={busyDrive}
+              onClick={() => void handleDriveBackup()}
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-navy hover:bg-navy-deep text-white py-2.5 px-3 text-xs font-cairo font-bold transition disabled:opacity-60"
+            >
+              <CloudUpload className="w-4 h-4 shrink-0" />
+              <span>نسخ احتياطي إلى Drive</span>
+            </button>
 
             {/* Visible Saved Backups List */}
             <div className="pt-2 border-t border-slate-200 space-y-2 max-h-48 overflow-y-auto">
@@ -237,14 +214,6 @@ export function DataManagementView({
                         {Math.max(1, Math.round(entry.sizeBytes / 1024))} KB
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busyDrive}
-                      onClick={() => void handleDriveRestore(entry.id)}
-                      className="shrink-0 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 px-2.5 py-1 text-[11px] font-cairo font-bold text-navy"
-                    >
-                      استيراد
-                    </button>
                   </div>
                 ))
               )}

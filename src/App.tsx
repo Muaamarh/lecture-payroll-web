@@ -48,7 +48,6 @@ import {
 } from './services/excelExporter';
 import {
   backupExcelToGoogleDrive,
-  restoreDriveBackupById,
 } from './services/googleDriveService';
 import { createId } from './utils/format';
 import { LoginScreen } from './components/LoginScreen';
@@ -290,27 +289,6 @@ export function App() {
     }
   };
 
-  const handleRestoreFromDrive = async (
-    targetMonth = selectedMonth,
-    targetProfessorId = activeProfessor.id,
-    entryId?: string,
-  ) => {
-    try {
-      const targetId = formatSheetId(targetProfessorId, DEFAULT_YEAR, targetMonth);
-      const base =
-        monthlySheets.find((s) => s.id === targetId) ??
-        createEmptyMonthlySheet(targetProfessorId, DEFAULT_YEAR, targetMonth);
-      const driveToken = getGoogleDriveAccessToken();
-      const res = await restoreDriveBackupById(entryId ?? null, base, driveToken);
-      await saveMonthlySheetLocal(res.sheet);
-      showToast(`تم استيراد بيانات (${res.filename}) وتحديث شهر ${ARABIC_MONTHS[targetMonth]} بنجاح.`);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'تعذر استيراد النسخة الاحتياطية من Drive.',
-      );
-    }
-  };
-
   const handleSetAuditStatus = async (
     professorId: string,
     month: number,
@@ -478,7 +456,6 @@ export function App() {
           onExportExcel={() => void handleExportProfExcel(activeProfessor, activeSheet)}
           onImportExcelFile={(f) => void handleImportExcelFile(f, selectedMonth)}
           onBackupToDrive={() => void handleBackupToDrive(selectedMonth)}
-          onRestoreFromDrive={() => void handleRestoreFromDrive(selectedMonth)}
           onGoToSheet={() => setActiveScreen('sheet')}
         />
       )}
@@ -544,7 +521,6 @@ export function App() {
             void handleExportProfExcel(prof, sheet);
           }}
           onBackupToDrive={(m, pid) => handleBackupToDrive(m, pid)}
-          onRestoreFromDrive={(m, pid, entryId) => handleRestoreFromDrive(m, pid, entryId)}
         />
       )}
 

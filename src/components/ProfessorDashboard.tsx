@@ -6,7 +6,6 @@ import {
   Clock,
   CloudUpload,
   FileSpreadsheet,
-  FolderDown,
   GraduationCap,
   Upload,
   Wallet,
@@ -38,7 +37,6 @@ interface ProfessorDashboardProps {
   onExportExcel: () => void;
   onImportExcelFile: (file: File) => void;
   onBackupToDrive: () => void;
-  onRestoreFromDrive: () => void;
   onGoToSheet: () => void;
 }
 
@@ -55,7 +53,6 @@ export function ProfessorDashboard({
   onExportExcel,
   onImportExcelFile,
   onBackupToDrive,
-  onRestoreFromDrive,
   onGoToSheet,
 }: ProfessorDashboardProps) {
   const excelInputRef = useRef<HTMLInputElement | null>(null);
@@ -350,24 +347,14 @@ export function ProfessorDashboard({
               <Upload className="w-4 h-4 text-navy" />
               <span>استيراد ملف إكسل (.xlsx)</span>
             </button>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={onBackupToDrive}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-navy/20 bg-navy-tint hover:bg-blue-100 text-navy py-2 px-2.5 text-xs font-cairo font-bold transition"
-              >
-                <CloudUpload className="w-3.5 h-3.5 shrink-0" />
-                <span>نسخ لـ Drive</span>
-              </button>
-              <button
-                type="button"
-                onClick={onRestoreFromDrive}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 py-2 px-2.5 text-xs font-cairo font-bold transition"
-              >
-                <FolderDown className="w-3.5 h-3.5 shrink-0" />
-                <span>استيراد من Drive</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onBackupToDrive}
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-navy/20 bg-navy-tint hover:bg-blue-100 text-navy py-2.5 px-4 text-sm font-cairo font-bold transition"
+            >
+              <CloudUpload className="w-4 h-4 shrink-0" />
+              <span>نسخ احتياطي إلى Drive</span>
+            </button>
             <button
               type="button"
               onClick={onGoToSheet}
