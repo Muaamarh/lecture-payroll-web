@@ -190,14 +190,14 @@ export function App() {
   }
 
   const professors = users
-    .filter((u) => u.role === 'PROFESSOR')
+    .filter((u) => u.role === 'PROFESSOR' || u.role === 'ADMIN')
     .sort((a, b) => {
       if (a.id === 'prof-khamael') return -1;
       if (b.id === 'prof-khamael') return 1;
       return a.fullName.localeCompare(b.fullName, 'ar');
     });
   const activeProfessor: UserRecord =
-    currentUser.role === 'PROFESSOR'
+    currentUser.role === 'PROFESSOR' || currentUser.role === 'ADMIN'
       ? currentUser
       : professors[0] ?? currentUser;
 
@@ -220,7 +220,7 @@ export function App() {
   const activeAudit = auditStatuses.find((a) => a.id === activeSheetId);
 
   const profNotes = correctionNotes
-    .filter((n) => n.professorId === activeProfessor.id)
+    .filter((n) => n.professorId === currentUser.id && n.senderId !== currentUser.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const unreadProfNotes = profNotes.filter((n) => !n.readAt);
 
@@ -345,6 +345,37 @@ export function App() {
       updatedAt: now,
     });
     showToast('تم إرسال الملاحظة إلى التدريسي بنجاح.');
+  };
+
+  const handleSendBroadcastNote = async (
+    professorIds: string[],
+    month: number,
+    weekIndex: number,
+    content: string,
+  ) => {
+    const targets = professorIds.filter((pid) => pid !== currentUser.id);
+    if (targets.length === 0) return;
+    const now = new Date().toISOString();
+    for (const professorId of targets) {
+      await saveCorrectionNoteLocal({
+        id: createId('cn'),
+        professorId,
+        year: DEFAULT_YEAR,
+        month,
+        weekIndex,
+        senderId: currentUser.id,
+        senderName: currentUser.fullName,
+        senderRole: currentUser.role,
+        content,
+        status: 'OPEN',
+        deliveredAt: null,
+        readAt: null,
+        resolvedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    showToast(`تم إرسال التبليغ إلى جميع التدريسيين (${targets.length} تدريسي) بنجاح.`);
   };
 
   const handleMarkResolved = async (note: CorrectionNote) => {
@@ -570,12 +601,18 @@ export function App() {
           correctionNotes={correctionNotes}
           year={DEFAULT_YEAR}
           searchQuery={searchQuery}
-          onSaveUser={(u) => void saveUserLocal(u)}
+          onSaveUser={(u) => {
+            void saveUserLocal(u);
+            showToast(`تم تحديث بيانات ${u.fullName} بنجاح.`);
+          }}
           onSaveHoliday={(h: HolidayRecord) => void saveHolidayLocal(h)}
           onDeleteHoliday={(id) => void deleteHolidayLocal(id)}
           onSaveSettings={(s) => void saveSettingsLocal(s)}
           onSendCorrectionNote={(pid, m, w, c) =>
             void handleSendCorrectionNote(pid, m, w, c)
+          }
+          onSendBroadcastNote={(pids, m, w, c) =>
+            void handleSendBroadcastNote(pids, m, w, c)
           }
           onUpdateCorrectionNote={(n, content) =>
             void handleUpdateCorrectionNote(n, content)

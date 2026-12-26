@@ -71,9 +71,27 @@ export async function ensureSeeded(targetDb: LecturePayrollDB = db): Promise<voi
       if (acc && acc.fullName.includes('أبو الحسابات')) {
         await targetDb.users.update('acc-main', { fullName: 'المدقق المالي' });
       }
-      const adm = await targetDb.users.get('admin-main');
-      if (adm && adm.fullName.includes('م. أحمد علي')) {
-        await targetDb.users.update('admin-main', { fullName: 'رئيس القسم' });
+      const legacyAdmin = await targetDb.users.get('admin-main');
+      if (legacyAdmin) {
+        const khamael = await targetDb.users.get('prof-khamael');
+        if (khamael) {
+          await targetDb.users.update('prof-khamael', {
+            role: 'ADMIN',
+            position: 'رئيس قسم',
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        await targetDb.users.delete('admin-main');
+        const cached = await targetDb.authCache.get('current');
+        if (cached && cached.userId === 'admin-main' && khamael) {
+          await targetDb.authCache.put({
+            ...cached,
+            userId: 'prof-khamael',
+            email: khamael.email,
+            fullName: khamael.fullName,
+            role: 'ADMIN',
+          });
+        }
       }
       // Remove legacy seeded demo messages and demo correction notes if present
       await targetDb.messages.bulkDelete(['msg-1', 'msg-2', 'msg-3']);

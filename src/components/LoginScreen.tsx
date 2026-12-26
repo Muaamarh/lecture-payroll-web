@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Check,
   Copy,
@@ -6,6 +7,7 @@ import {
   EyeOff,
   X,
 } from 'lucide-react';
+import { db, ensureSeeded } from '../db/localDb';
 import { DEFAULT_DEMO_PASSWORD, SEED_USERS } from '../shared/demo-seed';
 import type { UserRecord } from '../shared/types';
 import {
@@ -43,11 +45,7 @@ function GoogleGlyph() {
   );
 }
 
-const DEMO_QUICK_ACCOUNTS = [
-  SEED_USERS[0], // أ.د. خمائل عباس خضير (PROFESSOR)
-  SEED_USERS[5], // أبو الحسابات (ACCOUNTANT)
-  SEED_USERS[6], // م. أحمد علي (ADMIN)
-];
+const DEMO_QUICK_IDS = ['prof-khamael', 'prof-rana', 'acc-main'] as const;
 
 export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const firebaseReady = isFirebaseConfigured();
@@ -58,6 +56,15 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void ensureSeeded();
+  }, []);
+
+  const liveUsers = useLiveQuery(() => db.users.toArray(), []) ?? SEED_USERS;
+  const demoQuickAccounts = DEMO_QUICK_IDS.map(
+    (id) => liveUsers.find((u) => u.id === id) ?? SEED_USERS.find((u) => u.id === id),
+  ).filter((u): u is UserRecord => Boolean(u));
 
   const handleCopy = async (text: string, key: string) => {
     try {
@@ -202,7 +209,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                 </div>
 
                 <div className="space-y-2">
-                  {DEMO_QUICK_ACCOUNTS.map((acc) => {
+                  {demoQuickAccounts.map((acc) => {
                     const isSelected = selectedEmail === acc.email;
                     return (
                       <button

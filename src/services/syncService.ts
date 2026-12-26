@@ -225,13 +225,13 @@ export async function runHybridSync(
     );
   }
 
-  // Stamp deliveredAt on pending correction notes when professor syncs
+  // Stamp deliveredAt on pending correction notes when professor/teaching admin syncs
   let deliveredNotesCount = 0;
-  if (currentUser.role === 'PROFESSOR') {
+  if (currentUser.role === 'PROFESSOR' || currentUser.role === 'ADMIN') {
     const undelivered = await targetDb.correctionNotes
       .where('professorId')
       .equals(currentUser.id)
-      .and((n) => !n.deliveredAt)
+      .and((n) => !n.deliveredAt && n.senderId !== currentUser.id)
       .toArray();
 
     for (const note of undelivered) {

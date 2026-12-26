@@ -32,8 +32,28 @@ export function getRoleLabel(role: UserRole): string {
     case 'ACCOUNTANT':
       return 'مدقق مالي';
     case 'ADMIN':
-      return 'أدمن / رئاسة القسم';
+      return 'رئيس القسم / أدمن';
   }
+}
+
+export function normalizeArabicSearch(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[.،,/\-_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function matchesSmartSearch(target: string, query: string): boolean {
+  const q = normalizeArabicSearch(query);
+  if (!q) return true;
+  const normalizedTarget = normalizeArabicSearch(target);
+  const tokens = q.split(' ').filter(Boolean);
+  return tokens.every((token) => normalizedTarget.includes(token));
 }
 
 export function getAuditStatusMeta(status: AuditStatus): {
