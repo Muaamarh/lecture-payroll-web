@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  autoFillWeeksFromSchedule,
   calculateMonth,
   calculateWeek,
   createEmptyMonthlySheet,
@@ -196,24 +195,6 @@ describe('Payroll Calculation Engine (محرك الحسابات)', () => {
     expect(kept.effectiveUndergradDays.mon).toBe(4);
     expect(kept.deductedHolidayDays).toBe(0);
     expect(kept.payableUndergrad).toBe(4);
-  });
-
-  it('auto-fills weeks from professor weekly schedule respecting holidays', () => {
-    const profile = SEED_PROFILES.find((p) => p.userId === 'prof-khamael')!;
-    const emptySheet = createEmptyMonthlySheet('prof-khamael', 2026, 12);
-    const filled = autoFillWeeksFromSchedule(
-      emptySheet,
-      profile.schedule,
-      SEED_HOLIDAYS,
-      true,
-    );
-
-    // Week 1 has Sun=2, Mon=4 (undergrad), Wed=2 (PhD)
-    expect(filled.weeks[0].undergrad.sun).toBe(2);
-    expect(filled.weeks[0].undergrad.mon).toBe(4);
-    expect(filled.weeks[0].phd.wed).toBe(2);
-    // Week 5 Mon 2026-12-28 is exam holiday => auto-zeroed
-    expect(filled.weeks[4].undergrad.mon).toBe(0);
   });
 
   it('builds a valid RTL ExcelJS workbook matching official structure', async () => {

@@ -3,7 +3,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -33,7 +32,6 @@ interface ScheduleHolidaysViewProps {
   selectedMonth: number;
   onMonthChange: (month: number) => void;
   onUpdateProfile: (next: ProfessorProfile) => void;
-  onAutoFillMonth: (month: number) => void;
 }
 
 const SLOT_PILL_STYLES: Record<StudyLevel, string> = {
@@ -49,7 +47,6 @@ export function ScheduleHolidaysView({
   selectedMonth,
   onMonthChange,
   onUpdateProfile,
-  onAutoFillMonth,
 }: ScheduleHolidaysViewProps) {
   const [editingCell, setEditingCell] = useState<{
     dayIndex: number;
@@ -66,8 +63,6 @@ export function ScheduleHolidaysView({
   const [newStudentName, setNewStudentName] = useState('');
   const [newStudentLevel, setNewStudentLevel] = useState<StudyLevel>('UNDERGRAD');
   const [newStudentTitle, setNewStudentTitle] = useState('');
-
-  const [targetFillMonth, setTargetFillMonth] = useState(selectedMonth);
 
   const openCellEditor = (dayIndex: number, timeSlot: string) => {
     const existing = profile.schedule.find(
@@ -167,38 +162,13 @@ export function ScheduleHolidaysView({
   return (
     <div className="space-y-5 animate-rise">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <h1 className="font-cairo font-extrabold text-xl sm:text-2xl text-navy">
-            جدول الدروس الأسبوعي وطلبة الإشراف وتقويم العطل
-          </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
-            انقر على أي خلية في الجدول لإضافة أو تعديل المحاضرة، ثم املأ أسابيع الشهر بضغطة واحدة.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="الشهر المطلوب تعبئته"
-            value={targetFillMonth}
-            onChange={(e) => setTargetFillMonth(Number(e.target.value))}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-cairo font-semibold text-navy"
-          >
-            {Object.entries(ARABIC_MONTHS).map(([n, label]) => (
-              <option key={n} value={n}>
-                {label} {year}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => onAutoFillMonth(targetFillMonth)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-navy hover:bg-navy-deep text-white px-4 py-2 text-xs font-cairo font-bold transition"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>تعبئة أسابيع الشهر تلقائياً</span>
-          </button>
-        </div>
+      <div>
+        <h1 className="font-cairo font-extrabold text-xl sm:text-2xl text-navy">
+          جدول الدروس الأسبوعي وطلبة الإشراف وتقويم العطل
+        </h1>
+        <p className="text-sm text-slate-600 mt-0.5">
+          انقر على أي خلية في الجدول لإضافة أو تعديل المحاضرة.
+        </p>
       </div>
 
       {/* Weekly Timetable Card (mirrors IMG_0275) */}

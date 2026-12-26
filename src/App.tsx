@@ -14,7 +14,6 @@ import {
   saveUserLocal,
 } from './db/localDb';
 import {
-  autoFillWeeksFromSchedule,
   createEmptyMonthlySheet,
   formatSheetId,
 } from './shared/calculator';
@@ -226,11 +225,7 @@ export function App() {
   const profNotes = correctionNotes
     .filter((n) => n.professorId === activeProfessor.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const openProfNotes = profNotes.filter((n) => n.status === 'OPEN');
-
-  const profMessages = messages
-    .filter((m) => m.professorId === activeProfessor.id)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const unreadProfNotes = profNotes.filter((n) => !n.readAt);
 
   const handleSignOut = async () => {
     await signOutUser();
@@ -242,25 +237,6 @@ export function App() {
     setSelectedMonth(month);
     setHighlightWeek(weekIndex);
     setActiveScreen('sheet');
-  };
-
-  const handleAutoFillMonth = async (month: number) => {
-    const id = formatSheetId(activeProfessor.id, DEFAULT_YEAR, month);
-    const existing =
-      monthlySheets.find((s) => s.id === id) ??
-      createEmptyMonthlySheet(activeProfessor.id, DEFAULT_YEAR, month);
-    const filled = autoFillWeeksFromSchedule(
-      existing,
-      activeProfile.schedule,
-      holidays,
-      activeProfile.autoDeductHolidays,
-    );
-    await saveMonthlySheetLocal(filled);
-    setSelectedMonth(month);
-    setActiveScreen('sheet');
-    showToast(
-      `تمت تعبئة أسابيع شهر ${ARABIC_MONTHS[month]} تلقائياً من جدول الدروس الأسبوعي مع استبعاد العطل.`,
-    );
   };
 
   const handleImportExcelFile = async (
@@ -376,6 +352,7 @@ export function App() {
       content,
       status: 'OPEN',
       deliveredAt: null,
+      readAt: null,
       resolvedAt: null,
       createdAt: now,
       updatedAt: now,
@@ -401,10 +378,32 @@ export function App() {
     await saveCorrectionNoteLocal({
       ...note,
       status: 'RESOLVED',
+      readAt: note.readAt ?? now,
       resolvedAt: now,
       updatedAt: now,
     });
     showToast('تم وسم الملاحظة بـ «تم التصحيح» بنجاح.');
+  };
+
+  const handleMarkRead = async (note: CorrectionNote) => {
+    if (note.readAt) return;
+    const now = new Date().toISOString();
+    await saveCorrectionNoteLocal({
+      ...note,
+      readAt: now,
+      updatedAt: now,
+    });
+  };
+
+  const handleMarkAllProfNotesRead = async () => {
+    const now = new Date().toISOString();
+    for (const note of unreadProfNotes) {
+      await saveCorrectionNoteLocal({
+        ...note,
+        readAt: now,
+        updatedAt: now,
+      });
+    }
   };
 
   const handleSendMessage = async (professorId: string, content: string) => {
@@ -437,14 +436,17 @@ export function App() {
       activeScreen={activeScreen}
       onNavigate={(screen) => {
         setActiveScreen(screen);
+        if (screen === 'notifications' && currentUser.role === 'PROFESSOR') {
+          void handleMarkAllProfNotesRead();
+        }
         if (screen !== 'sheet') setHighlightWeek(null);
       }}
       onSignOut={handleSignOut}
       toastMessage={lastMessage}
       unreadNotificationsCount={
         currentUser.role === 'PROFESSOR'
-          ? openProfNotes.length
-          : correctionNotes.filter((n) => n.status === 'OPEN').length
+          ? unreadProfNotes.length
+          : correctionNotes.filter((n) => !n.readAt).length
       }
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
@@ -457,7 +459,7 @@ export function App() {
           holidays={holidays}
           settings={settings}
           auditStatus={activeAudit}
-          openNotes={openProfNotes}
+          openNotes={unreadProfNotes}
           selectedMonth={selectedMonth}
           onMonthChange={(m) => {
             setSelectedMonth(m);
@@ -515,7 +517,6 @@ export function App() {
           selectedMonth={selectedMonth}
           onMonthChange={setSelectedMonth}
           onUpdateProfile={(next) => void saveProfileLocal(next)}
-          onAutoFillMonth={(m) => void handleAutoFillMonth(m)}
         />
       )}
 
@@ -545,14 +546,10 @@ export function App() {
 
       {activeScreen === 'notifications' && (
         <NotificationsChatView
-          currentUser={currentUser}
           correctionNotes={profNotes}
-          messages={profMessages}
           onJumpToCorrection={handleJumpToCorrection}
           onMarkResolved={(n) => void handleMarkResolved(n)}
-          onSendMessage={(content) =>
-            void handleSendMessage(activeProfessor.id, content)
-          }
+          onMarkRead={(n) => void handleMarkRead(n)}
         />
       )}
 

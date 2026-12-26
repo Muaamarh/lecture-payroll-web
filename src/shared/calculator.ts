@@ -7,7 +7,6 @@ import {
   type MonthCalculationResult,
   type MonthlySheet,
   type RateTable,
-  type ScheduleSlot,
   type SystemSettings,
   type WeekCalculationResult,
   type WeekSheet,
@@ -310,63 +309,6 @@ export function createEmptyMonthlySheet(
     year,
     month,
     weeks: generateMonthWeeks(year, month),
-    updatedAt: new Date().toISOString(),
-  };
-}
-
-/**
- * تعبئة أسابيع الشهر تلقائياً من جدول الدروس الأسبوعي مع احترام العطل الرسمية
- */
-export function autoFillWeeksFromSchedule(
-  sheet: MonthlySheet,
-  schedule: ScheduleSlot[],
-  holidays: HolidayRecord[],
-  autoDeductHolidays: boolean,
-): MonthlySheet {
-  const baseUndergrad = emptyDayHours();
-  const baseMasters = emptyDayHours();
-  const basePhd = emptyDayHours();
-
-  for (const slot of schedule) {
-    const dayKey = DAY_KEYS[slot.dayIndex];
-    if (!dayKey) continue;
-    const hrs = Math.max(0, Number(slot.hours) || 0);
-    if (slot.studyLevel === 'UNDERGRAD') {
-      baseUndergrad[dayKey] += hrs;
-    } else if (slot.studyLevel === 'MASTERS') {
-      baseMasters[dayKey] += hrs;
-    } else if (slot.studyLevel === 'PHD') {
-      basePhd[dayKey] += hrs;
-    }
-  }
-
-  const nextWeeks: WeekSheet[] = sheet.weeks.map((week) => {
-    const dayDates = getWeekDayDates(week.startDate);
-    const ug: DayHours = { ...baseUndergrad, projects: week.undergrad.projects };
-    const ms: DayHours = { ...baseMasters, projects: week.masters.projects };
-    const ph: DayHours = { ...basePhd, projects: week.phd.projects };
-
-    if (autoDeductHolidays) {
-      for (const key of DAY_KEYS) {
-        if (findHolidayForDate(dayDates[key], holidays)) {
-          ug[key] = 0;
-          ms[key] = 0;
-          ph[key] = 0;
-        }
-      }
-    }
-
-    return {
-      ...week,
-      undergrad: ug,
-      masters: ms,
-      phd: ph,
-    };
-  });
-
-  return {
-    ...sheet,
-    weeks: nextWeeks,
     updatedAt: new Date().toISOString(),
   };
 }

@@ -276,15 +276,12 @@ export function AdminPortal({
     <div className="space-y-5 animate-rise">
       <div>
         <h1 className="font-cairo font-extrabold text-xl sm:text-2xl text-navy">
-          بوابة الأدمن — رئاسة القسم وتجميع المستحقات
+          رئاسة القسم وتجميع المستحقات
         </h1>
-        <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-          إدارة مستحقات القسم المجمعة، الحسابات والأدوار، تقويم العطل الموحد، وجدول الأجور الرسمية.
-        </p>
       </div>
 
-      {/* 4 Tabs Navigation */}
-      <div className="no-print flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+      {/* 4 Tabs Navigation — single swipeable row on mobile, full row on desktop */}
+      <div className="no-print flex items-center gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-200 pb-3">
         {(
           [
             { id: 'payroll', label: 'كشف مستحقات القسم', icon: FileSpreadsheet },
@@ -300,7 +297,7 @@ export function AdminPortal({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-cairo font-bold transition ${
+              className={`shrink-0 inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-cairo font-bold transition ${
                 active
                   ? 'bg-navy text-white'
                   : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -318,28 +315,30 @@ export function AdminPortal({
         <div className="space-y-5">
           {/* Consolidated Table */}
           <section className="surface-card overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <h2 className="font-cairo font-bold text-base text-navy">
-                  كشف مستحقات تدريسيي القسم — {ARABIC_MONTHS[selectedMonth]} {year}
-                </h2>
-                <span className="text-[11px] font-bold bg-white border border-slate-200 px-2.5 py-0.5 rounded-full text-navy tabular-nums">
-                  {payrollRows.length} تدريسيين
-                </span>
-              </div>
+            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h2 className="font-cairo font-bold text-base text-navy">
+                    كشف مستحقات التدريسيين
+                  </h2>
+                  <span className="inline-flex items-center justify-center whitespace-nowrap text-[11px] font-bold bg-white border border-slate-200 px-3 py-0.5 rounded-full text-navy tabular-nums">
+                    {payrollRows.length} تدريسيين
+                  </span>
+                </div>
 
-              <select
-                aria-label="اختيار الشهر"
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                className="no-print rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-cairo font-bold text-navy"
-              >
-                {Object.entries(ARABIC_MONTHS).map(([num, label]) => (
-                  <option key={num} value={num}>
-                    {label} {year}
-                  </option>
-                ))}
-              </select>
+                <select
+                  aria-label="اختيار الشهر"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                  className="no-print rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-cairo font-bold text-navy"
+                >
+                  {Object.entries(ARABIC_MONTHS).map(([num, label]) => (
+                    <option key={num} value={num}>
+                      {label} {year}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="overflow-x-auto">

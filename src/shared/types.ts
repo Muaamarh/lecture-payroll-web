@@ -194,6 +194,7 @@ export interface CorrectionNote {
   content: string;
   status: CorrectionStatus;
   deliveredAt: string | null;
+  readAt?: string | null;
   resolvedAt: string | null;
   createdAt: string;
   updatedAt: string;
