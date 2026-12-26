@@ -178,42 +178,42 @@ export function CorrectionNotesLog({
                     </div>
 
                     {/* 15-Minute Edit & Delete Bar */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      {canModify ? (
-                        <>
-                          <span className="text-[11px] text-amber-deep font-medium">
-                            متاح التعديل والحذف لمدة {remainingMins} دقيقة
+                    {(canModify || disabled) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        {canModify ? (
+                          <>
+                            <span className="text-[11px] text-amber-deep font-medium">
+                              متاح التعديل والحذف لمدة {remainingMins} دقيقة
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingId(note.id);
+                                  setEditDraft(note.content);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-navy/25 bg-navy-tint hover:bg-blue-100 text-navy px-2.5 py-1 text-[11px] font-cairo font-bold"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>تعديل</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onDeleteNote(note)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-danger/25 bg-danger-tint hover:bg-red-100 text-danger-deep px-2.5 py-1 text-[11px] font-cairo font-bold"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>حذف</span>
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            البوابة مقفلة حالياً
                           </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingId(note.id);
-                                setEditDraft(note.content);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-navy/25 bg-navy-tint hover:bg-blue-100 text-navy px-2.5 py-1 text-[11px] font-cairo font-bold"
-                            >
-                              <Pencil className="w-3 h-3" />
-                              <span>تعديل</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteNote(note)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-danger/25 bg-danger-tint hover:bg-red-100 text-danger-deep px-2.5 py-1 text-[11px] font-cairo font-bold"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              <span>حذف</span>
-                            </button>
-                          </div>
-                        </>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">
-                          {disabled
-                            ? 'البوابة مقفلة حالياً'
-                            : 'انتهت مهلة التعديل والحذف (15 دقيقة)'}
-                        </span>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
