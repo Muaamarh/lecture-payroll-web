@@ -18,6 +18,8 @@
     background-color: #F8FAFC;
     color: #0F172A;
     scroll-behavior: smooth;
+    touch-action: pan-x pan-y;
+    -webkit-text-size-adjust: 100%;
   }
 
   h1, h2, h3, h4, h5, th {
@@ -31,11 +33,19 @@
     background-color: #F8FAFC;
     font-weight: 700;
     overflow-x: hidden;
+    touch-action: pan-x pan-y;
   }
 
   input, select, textarea, button, p, span, td, label, a, li {
     font-family: inherit;
     font-weight: 700;
+  }
+
+  /* Prevent iOS Safari auto-zoom on input focus */
+  @media (max-width: 768px) {
+    input, select, textarea {
+      font-size: 16px !important;
+    }
   }
 
   ::selection {
