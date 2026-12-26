@@ -229,19 +229,14 @@ export function AccountantPortal({
         {/* Right: Completely Locked Audit Sheet */}
         <section className="xl:col-span-7 surface-card p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-navy text-white font-cairo font-bold text-lg flex items-center justify-center shrink-0">
-                {professor.fullName.charAt(0)}
-              </div>
-              <div>
-                <h2 className="font-cairo font-extrabold text-base text-navy">
-                  {professor.fullName}
-                </h2>
-                <p className="text-xs text-slate-600">
-                  {professor.academicTitle} • {professor.college} / {professor.department} • النصاب:{' '}
-                  <span className="tabular-nums font-semibold">{professor.weeklyQuota} س</span>
-                </p>
-              </div>
+            <div>
+              <h2 className="font-cairo font-extrabold text-base text-navy">
+                {professor.fullName}
+              </h2>
+              <p className="text-xs text-slate-600">
+                {professor.academicTitle} • {professor.college} / {professor.department} • النصاب:{' '}
+                <span className="tabular-nums font-semibold">{professor.weeklyQuota} س</span>
+              </p>
             </div>
 
             <div className="rounded-xl bg-emerald-tint border border-emerald/25 px-4 py-2.5 text-center sm:text-left shrink-0">

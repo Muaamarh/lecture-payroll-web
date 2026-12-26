@@ -24,7 +24,7 @@ import {
   type SystemSettings,
   type UserRecord,
 } from '../shared/types';
-import { formatDateTimeArabic, getAuditStatusMeta } from '../utils/format';
+import { getAuditStatusMeta } from '../utils/format';
 
 interface ProfessorDashboardProps {
   professor: UserRecord;
@@ -120,30 +120,22 @@ export function ProfessorDashboard({
         </section>
       )}
 
-      {/* Professor Identity Bar (mirrors IMG_0273 top card) */}
+      {/* Professor Identity Bar */}
       <section className="surface-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-14 h-14 rounded-2xl bg-navy text-white font-cairo font-extrabold text-xl flex items-center justify-center shrink-0">
-            {professor.fullName.charAt(0)}
-          </div>
-          <div className="min-w-0">
-            <h1 className="font-cairo font-extrabold text-lg sm:text-xl text-navy truncate">
-              {professor.fullName}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600">
-              {professor.academicTitle} / {professor.position} — النصاب الأسبوعي:{' '}
-              <span className="font-semibold text-navy tabular-nums">
-                {professor.weeklyQuota} ساعات
-              </span>
-            </p>
-            <div className="flex flex-wrap items-center gap-2 mt-1.5">
-              <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-navy-tint text-navy">
-                {professor.department}
-              </span>
-              <span className="text-[11px] text-slate-500">
-                آخر مزامنة: {formatDateTimeArabic(professor.lastSyncedAt)}
-              </span>
-            </div>
+        <div className="min-w-0">
+          <h1 className="font-cairo font-extrabold text-lg sm:text-xl text-navy truncate">
+            {professor.fullName}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+            {professor.position} — النصاب الأسبوعي:{' '}
+            <span className="font-semibold text-navy tabular-nums">
+              {professor.weeklyQuota} ساعات
+            </span>
+          </p>
+          <div className="flex flex-wrap items-center gap-2 mt-1.5">
+            <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-navy-tint text-navy">
+              {professor.department}
+            </span>
           </div>
         </div>
 

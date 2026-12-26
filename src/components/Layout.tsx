@@ -4,6 +4,7 @@ import {
   Database,
   FileSpreadsheet,
   Home,
+  Info,
   LogOut,
   Menu,
   Search,
@@ -46,7 +47,10 @@ export function Layout({
 
   const navItems: NavItem[] =
     currentUser.role === 'ACCOUNTANT'
-      ? [{ id: 'accountant', label: 'بوابة التدقيق المالي', icon: UserCheck }]
+      ? [
+          { id: 'accountant', label: 'بوابة التدقيق المالي', icon: UserCheck },
+          { id: 'about', label: 'حول', icon: Info },
+        ]
       : currentUser.role === 'ADMIN'
         ? [
             { id: 'admin', label: 'بوابة الأدمن والقسم', icon: Shield },
@@ -54,12 +58,14 @@ export function Layout({
             { id: 'sheet', label: 'استمارة الشهر', icon: FileSpreadsheet },
             { id: 'schedule', label: 'الجدول والعطل', icon: CalendarDays },
             { id: 'data', label: 'البيانات والاستيراد', icon: Database },
+            { id: 'about', label: 'حول', icon: Info },
           ]
         : [
             { id: 'dashboard', label: 'الرئيسية', icon: Home },
             { id: 'sheet', label: 'استمارة الشهر', icon: FileSpreadsheet },
             { id: 'schedule', label: 'الجدول والعطل', icon: CalendarDays },
             { id: 'data', label: 'البيانات والاستيراد', icon: Database },
+            { id: 'about', label: 'حول', icon: Info },
           ];
 
   const handleNavClick = (screen: AppScreen) => {
@@ -126,18 +132,13 @@ export function Layout({
 
             {/* Footer User Info aligned horizontally with Logout */}
             <div className="px-4 py-4 border-t border-white/10 bg-navy-deep/50 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-emerald text-white font-cairo font-bold text-sm flex items-center justify-center shrink-0">
-                  {currentUser.fullName.charAt(0)}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-cairo font-bold text-white truncate">
-                    {currentUser.fullName}
-                  </p>
-                  <p className="text-[11px] text-white/70 truncate">
-                    {getRoleLabel(currentUser.role)}
-                  </p>
-                </div>
+              <div className="min-w-0">
+                <p className="text-xs font-cairo font-bold text-white truncate">
+                  {currentUser.fullName}
+                </p>
+                <p className="text-[11px] text-white/70 truncate">
+                  {getRoleLabel(currentUser.role)}
+                </p>
               </div>
 
               <button

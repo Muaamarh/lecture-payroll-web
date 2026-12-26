@@ -215,21 +215,16 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                             : 'border-slate-200 bg-white hover:bg-slate-50'
                         }`}
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-full bg-navy text-white flex items-center justify-center font-cairo font-bold text-sm shrink-0">
-                            {acc.fullName.charAt(0)}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-cairo font-bold text-slate-900 truncate">
-                              {acc.fullName}
-                            </p>
-                            <p
-                              className="text-xs text-slate-600 truncate"
-                              dir="ltr"
-                            >
-                              {acc.email}
-                            </p>
-                          </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-cairo font-bold text-slate-900 truncate">
+                            {acc.fullName}
+                          </p>
+                          <p
+                            className="text-xs text-slate-600 truncate"
+                            dir="ltr"
+                          >
+                            {acc.email}
+                          </p>
                         </div>
                         <span className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-white border border-slate-200 text-navy">
                           {getRoleLabel(acc.role)}

@@ -315,6 +315,7 @@ export type AppScreen =
   | 'sheet'
   | 'schedule'
   | 'data'
+  | 'about'
   | 'notifications'
   | 'accountant'
   | 'admin';

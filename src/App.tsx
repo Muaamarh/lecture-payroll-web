@@ -59,6 +59,7 @@ import { ProfessorDashboard } from './components/ProfessorDashboard';
 import { MonthlySheetView } from './components/MonthlySheetView';
 import { ScheduleHolidaysView } from './components/ScheduleHolidaysView';
 import { NotificationsChatView } from './components/NotificationsChatView';
+import { AboutView } from './components/AboutView';
 import { AccountantPortal } from './components/AccountantPortal';
 import { AdminPortal } from './components/AdminPortal';
 import { DataManagementView } from './components/DataManagementView';
@@ -534,6 +535,8 @@ export function App() {
           onPrintPdf={exportOrPrintPdf}
         />
       )}
+
+      {activeScreen === 'about' && <AboutView />}
 
       {activeScreen === 'notifications' && (
         <NotificationsChatView
