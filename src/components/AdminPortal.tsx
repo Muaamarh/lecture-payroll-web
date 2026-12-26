@@ -1,14 +1,10 @@
 import { useState } from 'react';
 import {
   CalendarDays,
-  CheckCheck,
-  CheckCircle2,
-  Clock,
   FileSpreadsheet,
   MessageSquare,
   Plus,
   Printer,
-  Send,
   Trash2,
   Users,
   X,
@@ -27,7 +23,6 @@ import {
   WEEK_ORDINALS,
   type AcademicTitle,
   type AuditStatusRecord,
-  type ChatMessage,
   type CorrectionNote,
   type HolidayRecord,
   type HolidayType,
@@ -40,12 +35,12 @@ import {
 import {
   createId,
   formatDateTimeArabic,
-  formatTimeArabic,
   getAuditStatusMeta,
   getHolidayBadgeStyle,
   getRoleLabel,
 } from '../utils/format';
 import type { DepartmentExportRow } from '../services/excelExporter';
+import { CorrectionNotesLog } from './CorrectionNotesLog';
 
 type AdminTab = 'payroll' | 'users' | 'settings' | 'comms';
 
@@ -58,7 +53,6 @@ interface AdminPortalProps {
   settings: SystemSettings;
   auditStatuses: AuditStatusRecord[];
   correctionNotes: CorrectionNote[];
-  messages: ChatMessage[];
   year: number;
   searchQuery: string;
   onSaveUser: (user: UserRecord) => void;
@@ -66,7 +60,8 @@ interface AdminPortalProps {
   onDeleteHoliday: (id: string) => void;
   onSaveSettings: (settings: SystemSettings) => void;
   onSendCorrectionNote: (professorId: string, month: number, weekIndex: number, content: string) => void;
-  onSendMessage: (professorId: string, content: string) => void;
+  onUpdateCorrectionNote: (note: CorrectionNote, newContent: string) => void;
+  onDeleteCorrectionNote: (note: CorrectionNote) => void;
   onExportDepartmentExcel: (rows: DepartmentExportRow[], month: number) => void;
   onPrintPdf: () => void;
 }
@@ -80,7 +75,6 @@ export function AdminPortal({
   settings,
   auditStatuses,
   correctionNotes,
-  messages,
   year,
   searchQuery,
   onSaveUser,
@@ -88,7 +82,8 @@ export function AdminPortal({
   onDeleteHoliday,
   onSaveSettings,
   onSendCorrectionNote,
-  onSendMessage,
+  onUpdateCorrectionNote,
+  onDeleteCorrectionNote,
   onExportDepartmentExcel,
   onPrintPdf,
 }: AdminPortalProps) {
@@ -126,7 +121,6 @@ export function AdminPortal({
   const [commsProfId, setCommsProfId] = useState(professors[0]?.id ?? '');
   const [commsWeek, setCommsWeek] = useState(1);
   const [commsNote, setCommsNote] = useState('');
-  const [commsChat, setCommsChat] = useState('');
 
   // Consolidated department payroll rows
   const payrollRows: DepartmentExportRow[] = professors
@@ -265,12 +259,6 @@ export function AdminPortal({
 
   const selectedCommsProf =
     professors.find((p) => p.id === commsProfId) ?? professors[0];
-  const profNotes = correctionNotes.filter(
-    (n) => n.professorId === selectedCommsProf?.id,
-  );
-  const profMessages = messages
-    .filter((m) => m.professorId === selectedCommsProf?.id)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
   return (
     <div className="space-y-5 animate-rise">
@@ -893,82 +881,14 @@ export function AdminPortal({
                   إرسال
                 </button>
               </div>
-
-              {profNotes.map((n) => (
-                <div
-                  key={n.id}
-                  className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
-                >
-                  <span className="text-slate-800">{n.content}</span>
-                  {n.status === 'RESOLVED' ? (
-                    <span className="inline-flex items-center gap-1 text-emerald-deep font-bold">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>تم التصحيح</span>
-                    </span>
-                  ) : n.deliveredAt ? (
-                    <span className="inline-flex items-center gap-1 text-navy font-semibold">
-                      <CheckCheck className="w-3.5 h-3.5 text-emerald" />
-                      <span>وصلت ({formatTimeArabic(n.deliveredAt)})</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-amber-deep font-semibold">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>بانتظار المزامنة</span>
-                    </span>
-                  )}
-                </div>
-              ))}
             </div>
 
-            <div className="surface-card flex flex-col h-[320px] overflow-hidden">
-              <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-canvas/60">
-                {profMessages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${
-                      msg.senderId === currentUser.id ? 'items-start' : 'items-end'
-                    }`}
-                  >
-                    <div
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs border ${
-                        msg.senderId === currentUser.id
-                          ? 'bg-navy text-white border-navy'
-                          : 'bg-white text-slate-800 border-slate-200'
-                      }`}
-                    >
-                      <p className="font-cairo font-bold text-[10px] opacity-80">
-                        {msg.senderName}
-                      </p>
-                      <p>{msg.content}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!commsChat.trim()) return;
-                  onSendMessage(selectedCommsProf.id, commsChat.trim());
-                  setCommsChat('');
-                }}
-                className="p-2.5 border-t border-slate-200 bg-white flex gap-2"
-              >
-                <input
-                  type="text"
-                  value={commsChat}
-                  onChange={(e) => setCommsChat(e.target.value)}
-                  placeholder="رد مباشر..."
-                  className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
-                />
-                <button
-                  type="submit"
-                  className="rounded-xl bg-navy text-white px-4 py-1.5 text-xs font-cairo font-bold inline-flex items-center gap-1"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>إرسال</span>
-                </button>
-              </form>
-            </div>
+            <CorrectionNotesLog
+              notes={correctionNotes}
+              professors={professors}
+              onUpdateNote={onUpdateCorrectionNote}
+              onDeleteNote={onDeleteCorrectionNote}
+            />
           </section>
         </div>
       )}

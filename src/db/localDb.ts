@@ -224,6 +224,20 @@ export async function saveCorrectionNoteLocal(
   return next;
 }
 
+export async function deleteCorrectionNoteLocal(
+  noteId: string,
+  targetDb: LecturePayrollDB = db,
+): Promise<void> {
+  await targetDb.correctionNotes.delete(noteId);
+  await enqueueSync(
+    'correctionNotes',
+    noteId,
+    { id: noteId, deleted: true },
+    new Date().toISOString(),
+    targetDb,
+  );
+}
+
 export async function saveMessageLocal(
   message: ChatMessage,
   targetDb: LecturePayrollDB = db,

@@ -1,11 +1,7 @@
 import { useState } from 'react';
 import {
-  CheckCheck,
-  CheckCircle2,
   Clock,
   FileSpreadsheet,
-  MessageSquare,
-  Printer,
   Send,
 } from 'lucide-react';
 import {
@@ -21,7 +17,6 @@ import {
   WEEK_ORDINALS,
   type AuditStatus,
   type AuditStatusRecord,
-  type ChatMessage,
   type CorrectionNote,
   type HolidayRecord,
   type MonthlySheet,
@@ -29,13 +24,10 @@ import {
   type SystemSettings,
   type UserRecord,
 } from '../shared/types';
-import {
-  formatTimeArabic,
-  getAuditStatusMeta,
-} from '../utils/format';
+import { getAuditStatusMeta } from '../utils/format';
+import { CorrectionNotesLog } from './CorrectionNotesLog';
 
 interface AccountantPortalProps {
-  currentUser: UserRecord;
   professors: UserRecord[];
   profiles: ProfessorProfile[];
   sheets: MonthlySheet[];
@@ -43,17 +35,15 @@ interface AccountantPortalProps {
   settings: SystemSettings;
   auditStatuses: AuditStatusRecord[];
   correctionNotes: CorrectionNote[];
-  messages: ChatMessage[];
   year: number;
   onSetAuditStatus: (professorId: string, month: number, status: AuditStatus, note: string) => void;
   onSendCorrectionNote: (professorId: string, month: number, weekIndex: number, content: string) => void;
-  onSendMessage: (professorId: string, content: string) => void;
+  onUpdateCorrectionNote: (note: CorrectionNote, newContent: string) => void;
+  onDeleteCorrectionNote: (note: CorrectionNote) => void;
   onExportProfessorExcel: (prof: UserRecord, sheet: MonthlySheet) => void;
-  onPrintPdf: () => void;
 }
 
 export function AccountantPortal({
-  currentUser,
   professors,
   profiles,
   sheets,
@@ -61,19 +51,17 @@ export function AccountantPortal({
   settings,
   auditStatuses,
   correctionNotes,
-  messages,
   year,
   onSetAuditStatus,
   onSendCorrectionNote,
-  onSendMessage,
+  onUpdateCorrectionNote,
+  onDeleteCorrectionNote,
   onExportProfessorExcel,
-  onPrintPdf,
 }: AccountantPortalProps) {
   const [selectedProfId, setSelectedProfId] = useState(professors[0]?.id ?? '');
   const [selectedMonth, setSelectedMonth] = useState(12);
   const [noteWeek, setNoteWeek] = useState(1);
   const [correctionText, setCorrectionText] = useState('');
-  const [chatText, setChatText] = useState('');
 
   const professor =
     professors.find((p) => p.id === selectedProfId) ?? professors[0];
@@ -105,28 +93,12 @@ export function AccountantPortal({
   const statusMeta = getAuditStatusMeta(currentStatus);
   const lockState = isFinancialAuditLocked(settings);
 
-  const profNotes = correctionNotes
-    .filter((n) => n.professorId === professor.id)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-  const profMessages = messages
-    .filter((m) => m.professorId === professor.id)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-
   const handleSendNote = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = correctionText.trim();
     if (!trimmed) return;
     onSendCorrectionNote(professor.id, selectedMonth, noteWeek, trimmed);
     setCorrectionText('');
-  };
-
-  const handleSendChat = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = chatText.trim();
-    if (!trimmed) return;
-    onSendMessage(professor.id, trimmed);
-    setChatText('');
   };
 
   return (
@@ -156,16 +128,16 @@ export function AccountantPortal({
       </div>
 
       {/* Filters Bar */}
-      <section className="no-print surface-card p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div>
+      <section className="no-print surface-card p-4 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end gap-3 w-full">
+          <div className="min-w-[200px] flex-1 sm:flex-initial">
             <label className="block text-[11px] text-slate-500 mb-1">
               اختيار التدريسي
             </label>
             <select
               value={professor.id}
               onChange={(e) => setSelectedProfId(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy"
             >
               {professors.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -175,41 +147,33 @@ export function AccountantPortal({
             </select>
           </div>
 
-          <div>
-            <label className="block text-[11px] text-slate-500 mb-1">
-              الشهر
-            </label>
-            <select
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(Number(e.target.value))}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy"
-            >
-              {Object.entries(ARABIC_MONTHS).map(([num, label]) => (
-                <option key={num} value={num}>
-                  {label} {year}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+          <div className="flex items-end gap-2">
+            <div>
+              <label className="block text-[11px] text-slate-500 mb-1">
+                الشهر
+              </label>
+              <select
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-cairo font-bold text-navy"
+              >
+                {Object.entries(ARABIC_MONTHS).map(([num, label]) => (
+                  <option key={num} value={num}>
+                    {label} {year}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onExportProfessorExcel(professor, sheet)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald/30 bg-emerald-tint hover:bg-emerald-100 text-emerald-deep px-3.5 py-2 text-xs font-cairo font-bold"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>تصدير Excel</span>
-          </button>
-          <button
-            type="button"
-            onClick={onPrintPdf}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 px-3.5 py-2 text-xs font-cairo font-bold"
-          >
-            <Printer className="w-4 h-4" />
-            <span>طباعة PDF</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => onExportProfessorExcel(professor, sheet)}
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-emerald/30 bg-emerald-tint hover:bg-emerald-100 text-emerald-deep px-3.5 py-2.5 text-xs font-cairo font-bold"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>تصدير Excel</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -294,12 +258,12 @@ export function AccountantPortal({
             </span>
           </div>
 
-          {/* Audit Status Buttons (allowed for ACCOUNTANT) */}
+          {/* Audit Status Buttons — single horizontal swipeable row */}
           <div className="no-print pt-2 border-t border-slate-200 space-y-2">
             <p className="text-xs font-cairo font-bold text-slate-700">
               تحديث حالة التدقيق المالي للشهر:
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1">
               {(
                 [
                   { status: 'PENDING_REVIEW', label: 'قيد المراجعة' },
@@ -316,7 +280,7 @@ export function AccountantPortal({
                     onClick={() =>
                       onSetAuditStatus(professor.id, selectedMonth, item.status, item.label)
                     }
-                    className={`rounded-xl px-4 py-2 text-xs font-cairo font-bold border transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                    className={`shrink-0 rounded-xl px-4 py-2 text-xs font-cairo font-bold border transition disabled:opacity-50 disabled:cursor-not-allowed ${
                       active
                         ? item.status === 'APPROVED'
                           ? 'bg-emerald text-white border-emerald'
@@ -383,108 +347,16 @@ export function AccountantPortal({
                 <span>إرسال للتعديل (تبليغ للتدريسي)</span>
               </button>
             </form>
-
-            {/* Delivery Tracker for sent notes */}
-            {profNotes.length > 0 && (
-              <div className="pt-3 border-t border-slate-200 space-y-2 max-h-48 overflow-y-auto">
-                <p className="text-[11px] font-cairo font-bold text-slate-500">
-                  تتبع حالة وصول التبليغات:
-                </p>
-                {profNotes.map((n) => (
-                  <div
-                    key={n.id}
-                    className="rounded-xl bg-slate-50 border border-slate-200 p-2.5 text-xs space-y-1.5"
-                  >
-                    <p className="text-slate-800 leading-relaxed">{n.content}</p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span className="text-slate-500">
-                        {ARABIC_MONTHS[n.month]} • الأسبوع {WEEK_ORDINALS[n.weekIndex - 1]}
-                      </span>
-                      {n.status === 'RESOLVED' ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-deep font-bold">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>تم التصحيح</span>
-                        </span>
-                      ) : n.deliveredAt ? (
-                        <span className="inline-flex items-center gap-1 text-navy font-semibold">
-                          <CheckCheck className="w-3.5 h-3.5 text-emerald" />
-                          <span>وصلت للتدريسي ({formatTimeArabic(n.deliveredAt)})</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-amber-deep font-semibold">
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>بانتظار مزامنة التدريسي</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
-          {/* Chat Thread */}
-          <div className="surface-card flex flex-col h-[340px] overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-navy" />
-              <h2 className="font-cairo font-bold text-sm text-navy">
-                المحادثة مع {professor.fullName}
-              </h2>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-canvas/60">
-              {profMessages.length === 0 ? (
-                <p className="text-center text-xs text-slate-500 mt-8">
-                  لا توجد رسائل بعد مع هذا التدريسي.
-                </p>
-              ) : (
-                profMessages.map((msg) => {
-                  const isMine = msg.senderId === currentUser.id;
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${isMine ? 'items-start' : 'items-end'}`}
-                    >
-                      <div
-                        className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed border ${
-                          isMine
-                            ? 'bg-navy-tint text-navy border-navy/20 rounded-tr-sm'
-                            : 'bg-white text-slate-800 border-slate-200 rounded-tl-sm'
-                        }`}
-                      >
-                        <p className="font-cairo font-bold text-[10px] mb-0.5 opacity-80">
-                          {msg.senderName}
-                        </p>
-                        <p>{msg.content}</p>
-                      </div>
-                      <span className="text-[10px] text-slate-500 mt-0.5 px-1">
-                        {formatTimeArabic(msg.createdAt)}
-                      </span>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <form
-              onSubmit={handleSendChat}
-              className="p-2.5 border-t border-slate-200 bg-white flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={chatText}
-                onChange={(e) => setChatText(e.target.value)}
-                placeholder="اكتب رسالة للمحادثة..."
-                className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-navy"
-              />
-              <button
-                type="submit"
-                className="rounded-xl bg-navy hover:bg-navy-deep text-white px-3.5 py-1.5 text-xs font-cairo font-bold"
-              >
-                إرسال
-              </button>
-            </form>
-          </div>
+          {/* Expandable Correction Notes Log (with 15-min edit/delete) */}
+          <CorrectionNotesLog
+            notes={correctionNotes}
+            professors={professors}
+            disabled={lockState.locked}
+            onUpdateNote={onUpdateCorrectionNote}
+            onDeleteNote={onDeleteCorrectionNote}
+          />
         </section>
       </div>
     </div>

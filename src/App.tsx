@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   db,
+  deleteCorrectionNoteLocal,
   deleteHolidayLocal,
   ensureSeeded,
   saveAuditStatusLocal,
   saveCorrectionNoteLocal,
   saveHolidayLocal,
-  saveMessageLocal,
   saveMonthlySheetLocal,
   saveProfileLocal,
   saveSettingsLocal,
@@ -120,7 +120,6 @@ export function App() {
   const holidays = useLiveQuery(() => db.holidays.toArray(), []) ?? [];
   const settingsArr = useLiveQuery(() => db.settings.toArray(), []) ?? [];
   const correctionNotes = useLiveQuery(() => db.correctionNotes.toArray(), []) ?? [];
-  const messages = useLiveQuery(() => db.messages.toArray(), []) ?? [];
   const auditStatuses = useLiveQuery(() => db.auditStatuses.toArray(), []) ?? [];
 
   const settings: SystemSettings = settingsArr[0] ?? SEED_SETTINGS;
@@ -406,17 +405,32 @@ export function App() {
     }
   };
 
-  const handleSendMessage = async (professorId: string, content: string) => {
-    await saveMessageLocal({
-      id: createId('msg'),
-      professorId,
-      senderId: currentUser.id,
-      senderName: currentUser.fullName,
-      senderRole: currentUser.role,
-      content,
-      month: selectedMonth,
-      createdAt: new Date().toISOString(),
+  const handleUpdateCorrectionNote = async (
+    note: CorrectionNote,
+    newContent: string,
+  ) => {
+    const elapsedMs = Date.now() - Date.parse(note.createdAt);
+    if (elapsedMs > 15 * 60 * 1000) {
+      showToast('انتهت مهلة التعديل (15 دقيقة) ولا يمكن تعديل هذه الملاحظة.');
+      return;
+    }
+    const now = new Date().toISOString();
+    await saveCorrectionNoteLocal({
+      ...note,
+      content: newContent,
+      updatedAt: now,
     });
+    showToast('تم تعديل الملاحظة بنجاح.');
+  };
+
+  const handleDeleteCorrectionNote = async (note: CorrectionNote) => {
+    const elapsedMs = Date.now() - Date.parse(note.createdAt);
+    if (elapsedMs > 15 * 60 * 1000) {
+      showToast('انتهت مهلة الحذف (15 دقيقة) ولا يمكن حذف هذه الملاحظة.');
+      return;
+    }
+    await deleteCorrectionNoteLocal(note.id);
+    showToast('تم حذف الملاحظة بنجاح.');
   };
 
   const handleExportProfExcel = async (prof: UserRecord, sheet: MonthlySheet) => {
@@ -555,7 +569,6 @@ export function App() {
 
       {activeScreen === 'accountant' && (
         <AccountantPortal
-          currentUser={currentUser}
           professors={professors}
           profiles={profiles}
           sheets={monthlySheets}
@@ -563,7 +576,6 @@ export function App() {
           settings={settings}
           auditStatuses={auditStatuses}
           correctionNotes={correctionNotes}
-          messages={messages}
           year={DEFAULT_YEAR}
           onSetAuditStatus={(pid, m, s, note) =>
             void handleSetAuditStatus(pid, m, s, note)
@@ -571,9 +583,11 @@ export function App() {
           onSendCorrectionNote={(pid, m, w, c) =>
             void handleSendCorrectionNote(pid, m, w, c)
           }
-          onSendMessage={(pid, c) => void handleSendMessage(pid, c)}
+          onUpdateCorrectionNote={(n, content) =>
+            void handleUpdateCorrectionNote(n, content)
+          }
+          onDeleteCorrectionNote={(n) => void handleDeleteCorrectionNote(n)}
           onExportProfessorExcel={(p, s) => void handleExportProfExcel(p, s)}
-          onPrintPdf={exportOrPrintPdf}
         />
       )}
 
@@ -587,7 +601,6 @@ export function App() {
           settings={settings}
           auditStatuses={auditStatuses}
           correctionNotes={correctionNotes}
-          messages={messages}
           year={DEFAULT_YEAR}
           searchQuery={searchQuery}
           onSaveUser={(u) => void saveUserLocal(u)}
@@ -597,7 +610,10 @@ export function App() {
           onSendCorrectionNote={(pid, m, w, c) =>
             void handleSendCorrectionNote(pid, m, w, c)
           }
-          onSendMessage={(pid, c) => void handleSendMessage(pid, c)}
+          onUpdateCorrectionNote={(n, content) =>
+            void handleUpdateCorrectionNote(n, content)
+          }
+          onDeleteCorrectionNote={(n) => void handleDeleteCorrectionNote(n)}
           onExportDepartmentExcel={(rows, m) => void handleExportDeptExcel(rows, m)}
           onPrintPdf={exportOrPrintPdf}
         />
