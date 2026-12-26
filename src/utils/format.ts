@@ -4,33 +4,25 @@ export function formatDateTimeArabic(iso: string | null | undefined): string {
   if (!iso) return 'لم تتم المزامنة بعد';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  try {
-    return new Intl.DateTimeFormat('ar-IQ', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    }).format(d);
-  } catch {
-    return d.toISOString().slice(0, 16).replace('T', ' ');
-  }
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const rawHours = d.getHours();
+  const period = rawHours >= 12 ? 'PM' : 'AM';
+  const hour12 = rawHours % 12 || 12;
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+  return `\u2066${year} | ${month}/${day} | ${hour12}:${minutes} ${period}\u2069`;
 }
 
 export function formatTimeArabic(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  try {
-    return new Intl.DateTimeFormat('ar-IQ', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    }).format(d);
-  } catch {
-    return d.toISOString().slice(11, 16);
-  }
+  const rawHours = d.getHours();
+  const period = rawHours >= 12 ? 'PM' : 'AM';
+  const hour12 = rawHours % 12 || 12;
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+  return `\u2066${hour12}:${minutes} ${period}\u2069`;
 }
 
 export function getRoleLabel(role: UserRole): string {
